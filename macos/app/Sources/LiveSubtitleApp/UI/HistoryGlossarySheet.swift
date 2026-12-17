@@ -130,14 +130,20 @@ struct HistoryGlossarySheet: View {
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Button {
                     appState.openLogsFolder()
                 } label: {
-                    Label("打开文本日志", systemImage: "doc.text")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 10) {
+                        Image(systemName: "doc.text")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .frame(width: 20, alignment: .center)
+                        Text("打开文本日志")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                 }
                 .adaptiveGlassButton()
                 .controlSize(.regular)
@@ -145,10 +151,16 @@ struct HistoryGlossarySheet: View {
                 Button {
                     appState.openErrorLog()
                 } label: {
-                    Label("查看错误日志", systemImage: "exclamationmark.bubble")
-                        .font(.system(size: 13, weight: .medium))
-                        .padding(.horizontal, 4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.bubble")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .frame(width: 20, alignment: .center)
+                        Text("查看错误日志")
+                            .font(.system(size: 13, weight: .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                 }
                 .adaptiveGlassButton()
                 .controlSize(.regular)
@@ -191,7 +203,7 @@ struct HistoryGlossarySheet: View {
                         .controlSize(.small)
                 }
 
-                ScrollView {
+                ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 8) {
                         if appState.historyItems.isEmpty {
                             Text("暂无录制记录")
@@ -252,12 +264,13 @@ struct HistoryGlossarySheet: View {
                                 appState.deleteHistory(id: detail.id)
                             } label: {
                                 Image(systemName: "trash")
+                                    .font(.system(size: 13, weight: .medium))
                             }
                             .adaptiveGlassButton()
                         }
                     }
 
-                    ScrollView {
+                    ScrollView(showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: 10) {
                             ForEach(detail.segments) { seg in
                                 VStack(alignment: .leading, spacing: 4) {
@@ -314,12 +327,24 @@ struct HistoryGlossarySheet: View {
             HStack(spacing: 10) {
                 TextField("原词 / 常认错词（如 verstappen）", text: $uiState.newSourceTerm)
                     .font(.system(size: 13.5))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
                 Image(systemName: "arrow.right")
                     .foregroundColor(.secondary)
                 TextField("替换词（如 维斯塔潘）", text: $uiState.newTargetTerm)
                     .font(.system(size: 13.5))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.primary.opacity(0.06))
+                    )
                 Button("添加") {
                     appState.addGlossaryEntry(source: uiState.newSourceTerm, target: uiState.newTargetTerm)
                     uiState.newSourceTerm = ""
@@ -334,7 +359,7 @@ struct HistoryGlossarySheet: View {
             .liquidGlassCard(cornerRadius: 14)
 
             let entries = appState.config.asr.replace.sorted { $0.key.lowercased() < $1.key.lowercased() }
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 8) {
                     if entries.isEmpty {
                         Text("暂无术语条目，可在上方添加常用专有名词。")
@@ -415,7 +440,7 @@ struct HistoryGlossarySheet: View {
             .padding(12)
             .liquidGlassCard(cornerRadius: 14)
 
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 LazyVStack(spacing: 10) {
                     ForEach(appState.modelsStatus) { model in
                         HStack(spacing: 14) {
@@ -465,7 +490,6 @@ struct HistoryGlossarySheet: View {
                     }
                 }
                 .padding(.vertical, 2)
-                .padding(.trailing, 8)
             }
         }
     }

@@ -1,8 +1,67 @@
 import AppKit
+import Combine
 import SwiftUI
 
+@MainActor
+final class StatusBarController: NSObject {
+    private let appState: AppState
+    private let statusItem: NSStatusItem
+    private let popover: NSPopover
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(appState: AppState) {
+        self.appState = appState
+        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.popover = NSPopover()
+        super.init()
+
+        popover.behavior = .transient
+        popover.animates = true
+        let hosting = NSHostingController(rootView: MenuBarPopoverView(appState: appState))
+        hosting.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = hosting
+
+        if let button = statusItem.button {
+            button.action = #selector(togglePopover(_:))
+            button.target = self
+            updateIcon(recording: false)
+        }
+
+        appState.$isRecording
+            .receive(on: RunLoop.main)
+            .sink { [weak self] recording in
+                self?.updateIcon(recording: recording)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateIcon(recording: Bool) {
+        guard let button = statusItem.button else { return }
+        let name = recording ? "captions.bubble.fill" : "captions.bubble"
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: "实时字幕")
+        img?.isTemplate = true
+        button.image = img
+    }
+
+    @objc func togglePopover(_ sender: AnyObject?) {
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            showPopover()
+        }
+    }
+
+    func showPopover() {
+        guard let button = statusItem.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+}
+
+@MainActor
 final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
-    var onTerminate: (() -> Void)?
+    private var appState: AppState?
+    private var statusBar: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Enforce single instance by bundle identifier
@@ -16,10 +75,22 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         NSApp.setActivationPolicy(.accessory)
+
+        let state = AppState()
+        self.appState = state
+        let bar = StatusBarController(appState: state)
+        self.statusBar = bar
+
+        if CommandLine.arguments.contains("--open-review") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                state.openManagerWindow()
+                bar.showPopover()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        onTerminate?()
+        appState?.shutdown()
     }
 }
 
@@ -36,38 +107,12 @@ struct LiveSubtitleMain {
                 exit(1)
             }
         }
-        LiveSubtitleApp.main()
-    }
-}
 
-struct LiveSubtitleApp: App {
-    @NSApplicationDelegateAdaptor(LiveSubtitleAppDelegate.self) private var appDelegate
-    @StateObject private var appState = AppState()
-
-    init() {
-        if CommandLine.arguments.contains("--open-review") {
-            let state = _appState.wrappedValue
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                state.openReviewWindows()
-            }
+        MainActor.assumeIsolated {
+            let app = NSApplication.shared
+            let delegate = LiveSubtitleAppDelegate()
+            app.delegate = delegate
+            app.run()
         }
-    }
-
-    var body: some Scene {
-        MenuBarExtra {
-            MenuBarPopoverView(appState: appState)
-                .onAppear {
-                    let state = appState
-                    appDelegate.onTerminate = {
-                        Task { @MainActor in
-                            state.shutdown()
-                        }
-                    }
-                }
-        } label: {
-            Image(systemName: appState.isRecording ? "captions.bubble.fill" : "captions.bubble")
-                .symbolRenderingMode(.hierarchical)
-        }
-        .menuBarExtraStyle(.window)
     }
 }

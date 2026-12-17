@@ -4,36 +4,31 @@ struct MenuBarPopoverView: View {
     @ObservedObject var appState: AppState
 
     var body: some View {
-        ZStack {
-            GlassBackdropView(material: .popover, blendingMode: .behindWindow)
-                .ignoresSafeArea()
+        VStack(alignment: .leading, spacing: 12) {
+            headerSection
 
-            VStack(alignment: .leading, spacing: 12) {
-                headerSection
-
-                if let banner = appState.statusBanner, !banner.isEmpty {
-                    errorBannerCard(banner)
-                }
-
-                if let hkWarn = appState.hotkeyWarning, !hkWarn.isEmpty {
-                    Text(hkWarn)
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                        .padding(.horizontal, 4)
-                }
-
-                controlsCard
-                appearanceCard
-
-                if !appState.historyItems.isEmpty {
-                    recentHistoryCard
-                }
-
-                footerBar
+            if let banner = appState.statusBanner, !banner.isEmpty {
+                errorBannerCard(banner)
             }
-            .padding(16)
+
+            if let hkWarn = appState.hotkeyWarning, !hkWarn.isEmpty {
+                Text(hkWarn)
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+                    .padding(.horizontal, 4)
+            }
+
+            controlsCard
+            appearanceCard
+
+            if !appState.historyItems.isEmpty {
+                recentHistoryCard
+            }
+
+            footerBar
         }
+        .padding(16)
         .frame(width: 368)
     }
 
