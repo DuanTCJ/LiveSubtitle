@@ -1,0 +1,25 @@
+# macOS system files
+.DS_Store
+**/.DS_Store
+
+# Python environments & caches
+macos/backend/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# SwiftPM & Xcode build outputs
+macos/app/.build/
+macos/app/.swiftpm/
+macos/build/
+
+# Windows prebuilt binary distribution (keep repo lightweight for GitHub)
+实时字幕/
+
+# Runtime user data / logs / models (in case placed locally)
+*.log
+models/
+history/
+exports/
+logs/

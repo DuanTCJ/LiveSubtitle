@@ -1,0 +1,55 @@
+{
+  "hotkeys": {
+    "start_stop": "cmd+opt+shift+s",
+    "mode": "cmd+opt+shift+l",
+    "translate": "cmd+opt+shift+t",
+    "window": "cmd+opt+shift+o",
+    "hide": "cmd+opt+shift+q",
+    "passthru": "cmd+opt+shift+m"
+  },
+  "appearance": {
+    "mode": "caption",
+    "passthru": true,
+    "caption": {
+      "width_pct": 0.42,
+      "height": 96,
+      "font": 17,
+      "alpha": 0.72,
+      "bottom_margin": 64
+    },
+    "long": {
+      "width": 460,
+      "height_pct": 0.62,
+      "font": 14,
+      "alpha": 0.65,
+      "right_margin": 28
+    }
+  },
+  "asr": {
+    "refine": true,
+    "engine": "mlx-whisper",
+    "mlx_whisper_repo": "mlx-community/whisper-large-v3-turbo-8bit",
+    "parakeet_repo": "mlx-community/parakeet-tdt-0.6b-v2",
+    "sensevoice_lang": "auto",
+    "speech_th": 0.008,
+    "silence": 0.65,
+    "max_seg": 8.0,
+    "replace": {}
+  },
+  "translate": {
+    "enabled": false,
+    "target": "zh",
+    "model_repo": "mlx-community/Qwen2.5-0.5B-Instruct-4bit",
+    "max_chars": 400,
+    "glossary": {}
+  },
+  "network": {
+    "hf_endpoint": ""
+  },
+  "logging": {
+    "enabled": true
+  },
+  "export": {
+    "backend": "local"
+  }
+}
