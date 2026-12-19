@@ -3,16 +3,30 @@
 **/.DS_Store
 
 # Python environments & caches
+.venv/
 macos/backend/.venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
 
-# SwiftPM & Xcode build outputs
+# SwiftPM & Xcode build outputs (macOS)
 macos/app/.build/
 macos/app/.swiftpm/
 macos/build/
+
+# Windows build & packaging artifacts
+build/
+dist/
+work/
+backup/
+tools/
+*.zip
+*.zip.sha256.txt
+windows/tests/screenshots/
+windows/tests/audio/
+tests/screenshots/
+tests/audio/
 
 # Windows prebuilt binary distribution (keep repo lightweight for GitHub)
 实时字幕/

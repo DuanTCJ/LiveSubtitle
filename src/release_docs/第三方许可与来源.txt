@@ -1,0 +1,72 @@
+实时字幕 Vulkan 通用版 · 苹果浅灰新界面 — 第三方组件与来源
+========================================================================
+
+本包是 LiveSubtitle Vulkan 通用版 2.3.0：界面用 PySide6/Qt 重新制作；原 1.0.1 Tk 界面
+exe 不再包含在新包中，仅留作本地备份。用户提供的原始 LiveSubtitle-Portable.zip
+仅作为需求参考/旧版资料，本包不包含其 exe 或 _internal。
+模型文件（第 9、10 项）不随轻量 zip 附带，由用户首次启动时程序内安装器从上游镜像下载并校验。
+
+1. PySide6_Essentials 6.12.1 / shiboken6 6.12.1（新 UI 的 Qt 运行库）
+   来源：https://pypi.org/project/PySide6-Essentials/
+   许可：LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only（Qt 官方另有商业许可）
+   本包在独立文件夹内以动态库方式随附 Qt/PySide6 运行库，不修改 Qt 源文件。
+   许可全文：licenses\LGPL-3.0.txt、licenses\GPL-3.0.txt。
+   Qt 商标及许可说明：https://www.qt.io/licensing/
+
+2. Python 3.14.x（由 PyInstaller 打入独立可执行文件）
+   https://www.python.org/   PSF License Agreement
+   Licenses 参考：https://docs.python.org/3/license.html
+   PyInstaller 6.22.3 引导程序（GPLv2-or-later + 允许分发独立程序的特别例外）：
+   licenses\PYINSTALLER_COPYING.txt；PyInstaller 仅参与构建，不改变新 UI 源码许可。
+
+3. numpy 2.5.5
+   BSD-3-Clause 及若干兼容许可；许可全文：licenses\NUMPY_LICENSE.txt
+   https://numpy.org/
+
+4. sherpa-onnx 2.0.4（CPU 流式 Paraformer 与 SenseVoice 精校）
+   Apache License 2.0；许可全文：licenses\SHERPA_ONNX_LICENSE.txt
+   https://github.com/k2-fsa/sherpa-onnx
+
+5. PyAudioWPatch 0.2.12.9（Windows WASAPI 回环采集）
+   Apache License 2.0；许可全文：licenses\PYAUDIOWPATCH_LICENSE.txt
+   https://github.com/s0d3s/PyAudioWPatch
+
+6. python-docx 1.2.0（导出 Word）
+   MIT License；许可全文：licenses\PYTHON_DOCX_LICENSE.txt
+   https://github.com/python-openxml/python-docx
+
+7. whisper.cpp v1.8.4（Windows x64 Vulkan 预编译运行时）
+   上游：https://github.com/ggml-org/whisper.cpp （MIT）
+   预编译包：https://github.com/lemonade-sdk/whisper.cpp-rocm/releases/tag/v1.8.4
+   资产：whisper-v1.8.4-windows-vulkan-x64.zip
+   SHA-256：e0d20a0f92e31b98adc0faf71172efc810b701e6391a9d858ca045bff26f77cd
+   包含：whisper-server.exe、whisper-cli.exe、whisper.dll、ggml.dll、
+         ggml-base.dll、ggml-cpu.dll、ggml-vulkan.dll
+   许可全文：licenses\WHISPER_CPP_LICENSE.txt、GGML_LICENSE.txt、LEMONADE_BUILD_LICENSE.txt
+
+8. Khronos Vulkan Loader（vulkan-1.dll，1.4.363.0）
+   来源：构建机 Windows System32\vulkan-1.dll 的标准分发副本；上游
+   https://github.com/KhronosGroup/Vulkan-Loader ，主要采用 Apache-2.0。
+   许可全文：licenses\VULKAN_LOADER_LICENSE.txt
+
+9. Whisper large-v3-turbo GGML Q8_0 模型
+   文件：ggml-large-v3-turbo-q8_0.bin（在兼容目录中命名 model.bin）
+   来源：https://huggingface.co/ggerganov/whisper.cpp （MIT 模型卡）
+   字节数：874188075；SHA-256：317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1
+   这是 GGML Q8_0 量化权重，不是 MLX 权重，也不是 CTranslate2 checkpoint。
+
+10. CPU 模型（仅供本地流式/CPU 退路；来自原版所用的 csukuangfj 镜像仓库）
+   sherpa-onnx-streaming-paraformer-bilingual-zh-en：
+     encoder.int8.onnx  SHA-256 81a70226a8934e6ed92aa1d4fc486b428b5398e2f2619ed4897b7294cab90e9a
+     decoder.int8.onnx  SHA-256 f3cca9f77bb9d93c8fcbfb63ae617b6b1ee96818df3aa3b151c40658fe38594f
+     tokens.txt         SHA-256 59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6
+   sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17：
+     model.int8.onnx    SHA-256 c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51
+     tokens.txt         SHA-256 f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc
+
+11. 本工程新界面与适配代码
+   ui\、src\build_ui_release.py 等为本工程本次编写的 PySide6 前端与构建脚本；
+   gpu_py\ 为跨厂商 Vulkan 适配层（内部文件名沿用 amd_bridge 等）。原 LiveSubtitle 的名称/图标参考来自用户提供的原包，
+   本包不主张取得原程序或第三方作品的著作权。第三方文件保留各自原有许可。
+
+提示：这是来源与许可清单，不构成法律意见；再分发请完整保留此文件及 licenses 目录。
