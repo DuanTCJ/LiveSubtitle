@@ -1,0 +1,16 @@
+# Local runtime / build artifacts (never commit)
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+logs/
+work/
+backup/
+tools/
+*.zip
+*.zip.sha256.txt
+
+# Tests generate their own screenshots and audio history
+tests/screenshots/
+tests/audio/
