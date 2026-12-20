@@ -276,12 +276,17 @@ final class AppState: ObservableObject {
     @Published var currentLogPath: String?
     @Published var applePackState: AppleTranslationPackState = .unknown
 
+    static var supportsAppleSpeech: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+
     let dataDir: URL
     var logsDir: URL { dataDir.appendingPathComponent("logs", isDirectory: true) }
     private let configURL: URL
     private let backend = BackendClient()
     private let appleTranslator = AppleNativeTranslator()
-    private let appleSpeechEngine = AppleSpeechEngine()
+    private let appleSpeechEngineBox: Any?
     private let audioTap = SystemAudioTap()
     private var appleSpeechActive = false
     private var lastNonAutoLanguage: PreferredLanguage = .en
@@ -304,9 +309,16 @@ final class AppState: ObservableObject {
             self.dataDir = appSupport.appendingPathComponent("LiveSubtitle", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        if #available(macOS 26.0, *) {
+            self.appleSpeechEngineBox = AppleSpeechEngine()
+        } else {
+            self.appleSpeechEngineBox = nil
+        }
         self.configURL = dataDir.appendingPathComponent("config.json")
         self.config = Self.loadConfig(from: configURL)
-        if self.config.asr.engine != ASREngine.mlxWhisper.rawValue {
+        if !Self.supportsAppleSpeech {
+            self.config.asr.engine = ASREngine.mlxWhisper.rawValue
+        } else if self.config.asr.engine != ASREngine.mlxWhisper.rawValue {
             self.config.asr.engine = ASREngine.appleSpeech.rawValue
         }
         self.config.translate.provider = "apple"
@@ -482,10 +494,14 @@ final class AppState: ObservableObject {
     }
 
     var engine: ASREngine {
-        get { ASREngine(rawValue: config.asr.engine) ?? .appleSpeech }
+        get {
+            guard Self.supportsAppleSpeech else { return .mlxWhisper }
+            return ASREngine(rawValue: config.asr.engine) ?? .appleSpeech
+        }
         set {
-            config.asr.engine = newValue.rawValue
-            if newValue == .appleSpeech && preferredLanguage == .auto {
+            let effective: ASREngine = (!Self.supportsAppleSpeech && newValue == .appleSpeech) ? .mlxWhisper : newValue
+            config.asr.engine = effective.rawValue
+            if effective == .appleSpeech && preferredLanguage == .auto {
                 config.asr.language = lastNonAutoLanguage.rawValue
             }
             saveAndSyncConfig()
@@ -523,6 +539,9 @@ final class AppState: ObservableObject {
     }
 
     func engineUnavailableReason(_ eng: ASREngine) -> String? {
+        if eng == .appleSpeech && !Self.supportsAppleSpeech {
+            return "需要 macOS 26 及以上系统，当前系统请使用 Whisper MLX"
+        }
         guard let key = eng.modelKey else { return nil }
         return modelUnavailableReason(key)
     }
@@ -723,16 +742,19 @@ final class AppState: ObservableObject {
         activePartial = nil
 
         let id = UUID().uuidString
-        let useAppleSpeech = (engine == .appleSpeech)
-        let useHybridPreview = (engine == .mlxWhisper && preferredLanguage != .auto)
+        let useAppleSpeech = Self.supportsAppleSpeech && (engine == .appleSpeech)
+        let useHybridPreview = Self.supportsAppleSpeech && (engine == .mlxWhisper && preferredLanguage != .auto)
         let startAppleEngine = useAppleSpeech || useHybridPreview
+        let speechEngineBox = self.appleSpeechEngineBox
         appleSpeechActive = startAppleEngine
 
         do {
             try audioTap.start { [weak self] pcmData, rms in
                 guard let self else { return }
                 if startAppleEngine {
-                    self.appleSpeechEngine.feedPCM(pcmData)
+                    if #available(macOS 26.0, *), let speechEngine = speechEngineBox as? AppleSpeechEngine {
+                        speechEngine.feedPCM(pcmData)
+                    }
                 }
                 if !useAppleSpeech {
                     self.backend.sendPCM(pcmData)
@@ -758,12 +780,12 @@ final class AppState: ObservableObject {
             "translate": config.translate.enabled
         ])
 
-        if startAppleEngine {
+        if startAppleEngine, #available(macOS 26.0, *), let speechEngine = speechEngineBox as? AppleSpeechEngine {
             let localeId = preferredLanguage.appleLocaleIdentifier
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {
-                    try await self.appleSpeechEngine.start(
+                    try await speechEngine.start(
                         localeIdentifier: localeId,
                         onPartial: { [weak self] idx, t, text in
                             Task { @MainActor in
@@ -834,10 +856,10 @@ final class AppState: ObservableObject {
         isRecording = false
         isFinishing = true
         audioLevel = 0
-        if hadAppleSpeech {
+        if hadAppleSpeech, #available(macOS 26.0, *), let speechEngine = self.appleSpeechEngineBox as? AppleSpeechEngine {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.appleSpeechEngine.stop()
+                await speechEngine.stop()
                 guard self.sessionID == id else { return }
                 self.backend.sendJSON(["cmd": "stop", "session_id": id])
             }
@@ -1059,6 +1081,7 @@ final class AppState: ObservableObject {
 
     func shutdown() {
         audioTap.stop()
+        appleTranslator.shutdown()
         hotkeyManager.unregisterAll()
         backend.stop()
     }
@@ -1170,7 +1193,9 @@ final class AppState: ObservableObject {
                 refineReady = ready
             }
             if let eng = payload["engine"] as? String, !eng.isEmpty {
-                config.asr.engine = eng
+                config.asr.engine = (!Self.supportsAppleSpeech && eng == ASREngine.appleSpeech.rawValue)
+                    ? ASREngine.mlxWhisper.rawValue
+                    : eng
             }
 
         case "partial":

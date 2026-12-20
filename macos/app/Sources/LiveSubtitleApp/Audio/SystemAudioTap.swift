@@ -3,7 +3,7 @@ import CoreAudio
 import AudioToolbox
 import Darwin
 
-/// Captures system-wide audio via Core Audio Process Tap (macOS 26+),
+/// Captures system-wide audio via Core Audio Process Tap (macOS 14.2+),
 /// downmixes to mono, resamples to 16000Hz Float32 PCM, and emits ~40ms chunks.
 final class SystemAudioTap {
     typealias PCMCallback = (_ pcmData: Data, _ rms: Float) -> Void

@@ -325,12 +325,10 @@ struct MenuBarPopoverView: View {
     }
 
     private func triggerApplePackDownload() {
-        if #available(macOS 26.0, *) {
-            trUI.translationConfig = TranslationSession.Configuration(
-                source: Locale.Language(identifier: "en"),
-                target: Locale.Language(identifier: "zh-Hans")
-            )
-        }
+        trUI.translationConfig = TranslationSession.Configuration(
+            source: Locale.Language(identifier: "en"),
+            target: Locale.Language(identifier: "zh-Hans")
+        )
     }
 
     private var statusColor: Color {
@@ -402,24 +400,20 @@ private struct AppleTranslationDownloadModifier: ViewModifier {
     @ObservedObject var appState: AppState
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.translationTask(trUI.translationConfig as? TranslationSession.Configuration) { session in
-                do {
-                    try await session.prepareTranslation()
-                    await MainActor.run {
-                        appState.statusBanner = nil
-                        appState.refreshAppleTranslationStatus()
-                        trUI.translationConfig = nil
-                    }
-                } catch {
-                    await MainActor.run {
-                        appState.statusBanner = "系统翻译包下载未完成: \(error.localizedDescription)"
-                        trUI.translationConfig = nil
-                    }
+        content.translationTask(trUI.translationConfig as? TranslationSession.Configuration) { session in
+            do {
+                try await session.prepareTranslation()
+                await MainActor.run {
+                    appState.statusBanner = nil
+                    appState.refreshAppleTranslationStatus()
+                    trUI.translationConfig = nil
+                }
+            } catch {
+                await MainActor.run {
+                    appState.statusBanner = "系统翻译包下载未完成: \(error.localizedDescription)"
+                    trUI.translationConfig = nil
                 }
             }
-        } else {
-            content
         }
     }
 }
