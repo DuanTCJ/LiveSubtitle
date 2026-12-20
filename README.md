@@ -127,7 +127,7 @@ macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 
 
 #### 方式二：从源码本地构建
 
-完整步骤与常见问题见 [`macos/README.md`](macos/README.md)：
+在克隆仓库后进入 `macos/` 目录执行：
 
 ```bash
 cd macos
@@ -176,17 +176,16 @@ LiveSubtitle/
 ├── README.md                              双端总览、快速开始与功能差异说明（本文件）
 ├── .github/workflows/build-macos.yml      macOS arm64 (15.0+) 自动构建与 Release 发布工作流
 ├── win/                                   Windows Vulkan 版（独立存储）
-│   ├── README.md                          Windows 版原始完整说明
 │   ├── ui/                                PySide6 界面、控制器、识别后端、首启模型安装器
 │   └── src/
 │       ├── gpu_py/amd_bridge.py           Vulkan whisper-server 桥接（沿用旧文件名以兼容配置）
 │       ├── build_ui_release.py            发行打包脚本（需本地完整素材）
 │       └── release_docs/                  使用说明、测试报告、第三方许可说明、界面预览
 └── macos/                                 macOS 原生版（独立存储）
-    ├── README.md                          macOS 版详细使用说明
     ├── app/                               SwiftUI / AppKit 原生应用（Core Audio、Apple Speech、翻译、悬浮窗）
     ├── backend/                           本地 Python / MLX 后端（MLX Whisper、历史、导出、模型管理）
-    ├── scripts/                           环境初始化、本地签名证书与应用打包脚本
+    ├── docs/                              界面预览截图
+    ├── scripts/                           环境初始化、本地签名证书、App 与 DMG 打包脚本
     └── config.default.json                macOS 默认配置
 ```
 
