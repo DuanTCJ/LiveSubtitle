@@ -15,9 +15,11 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
 CERT_NAME="${CERT_NAME:-LiveSubtitle Local Dev}"
 
-echo "[build_app] Building SwiftPM release binary..."
+SDK_VERSION="$(xcrun --show-sdk-version 2>/dev/null || echo 26.0)"
+echo "[build_app] Building SwiftPM release binary (minos 15.0, sdk $SDK_VERSION)..."
 cd "$APP_PKG_DIR"
-swift build -c release
+swift build -c release \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION"
 
 BIN_PATH="$(swift build -c release --show-bin-path)/LiveSubtitleApp"
 if [[ ! -x "$BIN_PATH" ]]; then
