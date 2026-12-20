@@ -5,7 +5,7 @@
 本项目为「实时字幕」的跨平台本地离线实现，仓库内按平台**独立存储**（`windows/` 与 `macos/`）：
 
 - **Windows 版（`windows/`）**：支持 AMD、NVIDIA 等 Vulkan 显卡，**不需要 CUDA**；开箱轻量包首次启动自动下载模型，装好后完全离线使用。
-- **macOS 版（`macos/`）**：面向 Apple Silicon（macOS 26+）的原生 SwiftUI + Liquid Glass 应用，基于系统原生 Core Audio 捕获系统音，支持 Apple Speech 端侧识别、MLX GPU 精校与 Apple 系统离线翻译。
+- **macOS 版（`macos/`）**：面向 Apple Silicon（**macOS 15.0 及以上**）的原生 SwiftUI 应用，自动适配 macOS 15.x 与 macOS 26+；基于系统原生 Core Audio 捕获系统音，支持 Apple Speech 端侧识别（macOS 26+）、MLX GPU 精校（macOS 15+ 通用）与 Apple 系统离线翻译。
 
 ![快捷控制面板](<windows/src/release_docs/界面预览/快捷控制面板.png>)
 
@@ -70,25 +70,37 @@
 
 ## 🍎 macOS 原生版（`macos/`）
 
-macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 系列芯片）+ macOS 26 及以上**，采用 SwiftUI 原生界面 + Apple 端侧引擎 / MLX 本地推理路线。所有识别与翻译均在本机离线完成，**无需安装 BlackHole 等虚拟声卡**。
+macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 系列芯片）+ macOS 15.0 及以上**（单一应用自动适配 macOS 15.x 与 macOS 26+），采用 SwiftUI 原生界面 + Apple 端侧引擎 / MLX 本地推理路线。所有识别与翻译均在本机离线完成，**无需安装 BlackHole 等虚拟声卡**。
 
 ### 主要特性
 
 - **原生系统音频捕获**：基于 macOS 原生 Core Audio Process Tap 直接捕获系统播放音频，首次点击「开始」授予系统录音权限即可使用。
-- **双引擎离线识别**：
-  - **Apple Speech（默认）**：基于 macOS 26+ `SpeechAnalyzer` / `SpeechTranscriber`，调用 Apple 神经网络引擎端侧流式识别，**零额外模型下载**、低占用。
-  - **MLX Whisper（可选精校）**：`mlx-community/whisper-large-v3-turbo-8bit`（约 865 MB），利用 Apple Silicon 统一内存与 GPU 加速，适合多语种与带口音场景；也支持切换 fp16 原版。
-- **外语实时离线翻译**：内置 Apple 原生 `Translation` 框架，通过系统离线语言包将外语字幕实时翻译为中文，支持双语上下对照布局，按 `Cmd + Option + Shift + T` 一键开关。
-- **原生菜单栏 + Liquid Glass 悬浮字幕**：顶部菜单栏 `NSPopover` 快捷控制（不占 Dock 栏），底部短字幕条 / 右侧长文面板自由切换，默认开启鼠标穿透，全屏看视频不遮挡操作。
+- **双引擎离线识别（按系统版本自动适配）**：
+  - **Apple Speech（macOS 26+ 默认）**：基于 `SpeechAnalyzer` / `SpeechTranscriber`，调用 Apple 神经网络引擎端侧流式识别，**零额外模型下载**、低占用。
+  - **MLX Whisper（macOS 15+ 默认 / macOS 26+ 可选）**：`mlx-community/whisper-large-v3-turbo-8bit`（约 865 MB），利用 Apple Silicon 统一内存与 GPU 加速，支持自动检测语种与多语种高精度识别；也支持切换 fp16 原版。
+- **外语实时离线翻译**：内置 Apple 原生 `Translation` 框架，通过系统离线语言包将外语字幕实时翻译为中文，支持双语上下对照布局，按 `Cmd + Option + Shift + T` 一键开关（macOS 15.x 与 26+ 均可用）。
+- **原生菜单栏 + 自适应悬浮字幕**：顶部菜单栏 `NSPopover` 快捷控制，默认显示 Dock 图标并支持一键切换隐藏/保留；提供浅色/深色自适应 AppIcon、底部短字幕条 / 右侧长文面板切换、默认鼠标穿透、原生 8 方向边缘缩放与稳定拖拽、以及停止录制 5 秒无活动后自动隐藏悬浮窗。
 - **完整记录与导出**：自动保存历史记录、支持术语表纠错、实时带时间戳文本日志、错误日志定位以及一键导出 Word（`.docx`）。
+
+### macOS 15.x 与 macOS 26+ 功能差异
+
+同一份 `.app` 构建产物在运行时自动检测系统版本并启用对应能力（构建脚本通过 `LC_BUILD_VERSION` 保留 macOS 26+ 原生 Liquid Glass 渲染，同时向下兼容 macOS 15.0+）：
+
+| 维度 | macOS 15.x（Sequoia） | macOS 26+（Tahoe 及以上） |
+|---|---|---|
+| **默认语音识别引擎** | **MLX Whisper**（`whisper-large-v3-turbo-8bit`，需先下载约 865 MB 模型） | **Apple Speech**（`SpeechAnalyzer` + `SpeechTranscriber`，零模型下载、神经网络引擎端侧流式） |
+| **引擎切换** | 固定使用 MLX Whisper（支持自动检测语种 / 多语种） | 支持在 **Apple Speech**（指定语种）与 **MLX Whisper**（支持自动检测语种）间自由切换 |
+| **Apple 离线翻译** | **支持**（通过 `.translationTask` 隐藏桥接调用系统离线语言包） | **支持**（直接调用 `TranslationSession(installedSource:target:)` 原生接口） |
+| **界面与悬浮窗材质** | 原生毛玻璃材质（`.ultraThinMaterial` / `.thinMaterial` + 细描边） | 原生 **Liquid Glass** 材质（`.glassEffect` 交互胶囊按钮、卡片与悬浮窗） |
+| **通用功能（完全一致）** | Core Audio 原生抓音、双语对照翻译、Dock 图标开关、浅/深色图标、8 方向缩放/拖拽、停录 5 秒自动隐藏、历史/术语/日志/Word 导出、全局热键（`S/L/T/M/Q/O`） | 与 macOS 15.x 完全一致 |
 
 ### 技术路线（macOS）
 
 ```text
 系统正在播放的声音（Core Audio Process Tap，无需虚拟声卡）
-  ├─ Apple Speech（SpeechAnalyzer，默认零下载端侧流式）──→ 即时字幕
-  ├─ MLX Whisper large-v3-turbo 8-bit（可选 GPU 精校）───→ 多语种精校字幕
-  └─ Apple Native Translation（可选，系统离线语言包）────→ 双语对照字幕 / 历史 / 日志 / Word
+  ├─ macOS 26+ 默认：Apple Speech（SpeechAnalyzer，零下载端侧流式）──→ 即时字幕
+  ├─ macOS 15+ 默认 / 26+ 可选：MLX Whisper large-v3-turbo 8-bit ───→ 多语种 GPU 精校字幕
+  └─ Apple Native Translation（26+ 直连 / 15.x 桥接，系统离线语言包）→ 双语对照 / 历史 / 日志 / Word
 ```
 
 ### 快速构建与运行（macOS）
@@ -101,10 +113,10 @@ cd macos
 # 1. 初始化 Python 后端依赖（仅需一次）
 ./scripts/setup_python.sh
 
-# 2.（可选）如需使用 MLX Whisper 精校模型，可预先下载（国内可加 --hf-endpoint https://hf-mirror.com）
+# 2. 下载 MLX Whisper 模型（macOS 15.x 必选；macOS 26+ 仅使用 Apple Speech 时可选；国内可加 --hf-endpoint https://hf-mirror.com）
 ./backend/.venv/bin/python ./backend/model_manager.py --ensure-mvp
 
-# 3. 构建独立 App（内嵌 Python 3.12 运行时）
+# 3. 构建独立 App（内嵌独立 Python 3.12 运行时，支持安装到「应用程序」/ Launchpad）
 ./scripts/build_app.sh
 
 # 4. 启动应用
@@ -119,16 +131,16 @@ open ./build/LiveSubtitle.app
 
 | 维度 | Windows Vulkan 版（`windows/`） | macOS 原生版（`macos/`） |
 |---|---|---|
-| **系统与硬件要求** | Windows 10 / 11 x64；支持 Vulkan 的 AMD / NVIDIA 显卡（无显卡可切 CPU 双通道） | Apple Silicon（M 系列芯片），macOS 26 及以上 |
+| **系统与硬件要求** | Windows 10 / 11 x64；支持 Vulkan 的 AMD / NVIDIA 显卡（无显卡可切 CPU 双通道） | Apple Silicon（M 系列芯片），**macOS 15.0 及以上**（自动适配 macOS 15.x / 26+） |
 | **系统音频捕获** | WASAPI loopback（捕获默认播放设备） | Core Audio Process Tap（原生抓取，无需 BlackHole 等虚拟声卡） |
-| **界面与交互** | PySide6 / Qt 6 苹果风浅灰磨砂界面 + 系统托盘 + 快捷控制面板 | 原生 SwiftUI / AppKit 菜单栏 `NSPopover` + macOS 26 Liquid Glass 胶囊悬浮窗 |
-| **流式识别引擎** | sherpa-onnx Paraformer 中英双语流式（CPU，约 226 MiB） | Apple Speech（`SpeechAnalyzer` / `SpeechTranscriber`，默认零下载端侧识别） |
-| **句末精校 / 高精度引擎** | whisper.cpp Vulkan + Whisper large-v3-turbo Q8_0（约 834 MiB）；CPU 回退 SenseVoice int8（约 228 MiB） | MLX Whisper large-v3-turbo 8-bit（Apple Silicon GPU，约 865 MB，可切换 fp16） |
-| **外语自动翻译** | 暂未内置（无翻译页与 `T` 热键） | **已内置**（Apple 原生 `Translation` 离线语言包，支持双语布局与 `T` 热键一键开关） |
-| **悬浮窗与外观** | 短字幕条 / 长文面板、字号、透明度、鼠标穿透、悬浮窗预览 | 底部短字幕条 / 右侧长文面板、字号、透明度、默认鼠标穿透、双语排版 |
+| **界面与交互** | PySide6 / Qt 6 苹果风浅灰磨砂界面 + 系统托盘 + 快捷控制面板 | 原生 SwiftUI / AppKit 菜单栏 `NSPopover` + Dock 图标可切换；26+ 原生 Liquid Glass / 15.x 原生毛玻璃 |
+| **流式识别引擎** | sherpa-onnx Paraformer 中英双语流式（CPU，约 226 MiB） | macOS 26+：Apple Speech（`SpeechAnalyzer`，零下载端侧识别）；macOS 15.x：直接使用 MLX Whisper |
+| **句末精校 / 高精度引擎** | whisper.cpp Vulkan + Whisper large-v3-turbo Q8_0（约 834 MiB）；CPU 回退 SenseVoice int8（约 228 MiB） | MLX Whisper large-v3-turbo 8-bit（Apple Silicon GPU，约 865 MB，可切换 fp16；15.x 默认 / 26+ 可选） |
+| **外语自动翻译** | 暂未内置（无翻译页与 `T` 热键） | **已内置**（Apple 原生 `Translation` 离线语言包，26+ 直连 / 15.x 桥接兼容，支持双语布局与 `T` 热键） |
+| **悬浮窗与外观** | 短字幕条 / 长文面板、字号、透明度、鼠标穿透、悬浮窗预览 | 底部短字幕条 / 右侧长文面板、字号、透明度、默认鼠标穿透、双语排版、8 方向缩放与停录 5 秒自动隐藏 |
 | **历史 / 术语 / 导出** | 历史记录、术语词典纠错、Word 导出、文本日志、分页日志窗口 | 历史记录、术语表纠错、Word 导出、实时带时间戳文本日志、独立错误日志 |
 | **全局热键** | `Ctrl + Alt + Shift + S/O/P/L/M/Q/X`（含预览 `P`、退出 `X`） | `Cmd + Option + Shift + S/L/T/M/Q/O`（含翻译 `T`，无 `P/X`） |
-| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | 本地脚本一键打包为 `LiveSubtitle.app`（内嵌独立 Python 运行时），默认引擎免下载模型 |
+| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | 本地脚本一键打包为 `LiveSubtitle.app`（内嵌独立 Python 3.12 运行时，支持 Launchpad 安装；26+ 默认引擎免下载模型） |
 | **数据目录** | 程序同目录 `models/` 等本地目录（删文件夹即卸载） | `~/Library/Application Support/LiveSubtitle/`（含配置、模型、历史、日志、导出） |
 
 ---
@@ -174,11 +186,11 @@ LiveSubtitle/
 
 ### macOS
 
-- Apple M4 / M5（Apple Silicon，macOS 26+）：全流程实测通过，核心功能完整可执行：
+- Apple M4 / M5（Apple Silicon，macOS 15.0+ / macOS 26+）：全流程实测通过，核心功能完整可执行：
   - 系统音频采集：Core Audio Process Tap 原生捕获系统播放声音，无需虚拟声卡。
-  - 语音识别：Apple Speech（`SpeechAnalyzer` / `SpeechTranscriber`）端侧流式识别、MLX Whisper `large-v3-turbo-8bit` GPU 精校切换与运行正常。
-  - 离线翻译：Apple 原生 `Translation` 离线翻译与双语对照字幕（`Cmd + Option + Shift + T` 一键开关）可用。
-  - 界面与交互：顶部菜单栏 `NSPopover`、Liquid Glass 悬浮字幕（短字幕条 / 右侧长文面板）、字号/透明度调节、鼠标穿透与全局热键（`S/L/T/M/Q/O`）。
+  - 语音识别：macOS 26+ 支持 Apple Speech（`SpeechAnalyzer` / `SpeechTranscriber`）端侧流式与 MLX Whisper `large-v3-turbo-8bit` GPU 精校切换；macOS 15.x 自动使用 MLX Whisper GPU 识别。
+  - 离线翻译：Apple 原生 `Translation` 离线翻译与双语对照字幕（`Cmd + Option + Shift + T` 一键开关），macOS 26+ 原生直连与 macOS 15.x `.translationTask` 桥接均可用。
+  - 界面与交互：顶部菜单栏 `NSPopover`、Dock 图标显示/隐藏切换、浅/深色自适应图标、自适应悬浮字幕（26+ Liquid Glass / 15.x 原生毛玻璃、短字幕条 / 右侧长文面板、8 方向缩放与拖拽、停录 5 秒自动隐藏、鼠标穿透）与全局热键（`S/L/T/M/Q/O`）。
   - 记录与管理：历史记录保存/管理、术语表纠错、模型管理、实时带时间戳文本日志、错误日志定位及 Word（`.docx`）导出。
 
 **macOS 已知边界：** 当前无 Apple Developer 开发者证书签名（未公证），首次使用需手动授予「录屏与系统录音」权限；若使用下载/分发的未签名 `.app` 可能触发 macOS 门禁（Gatekeeper）提示，本地源码构建或配合 `./scripts/setup_cert.sh` 本地证书可避免重打包后重复授权。
