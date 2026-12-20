@@ -591,12 +591,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    var effectivePassthru: Bool {
+        config.appearance.passthru && isRecording
+    }
+
+    var overlayInteractive: Bool {
+        !effectivePassthru
+    }
+
     var passthru: Bool {
         get { config.appearance.passthru }
         set {
             config.appearance.passthru = newValue
             saveConfig()
-            panelController?.updatePassthru(newValue)
+            panelController?.updatePassthru(effectivePassthru)
         }
     }
 
@@ -774,6 +782,7 @@ final class AppState: ObservableObject {
         isRecording = true
         overlayVisible = true
         panelController?.show()
+        panelController?.updatePassthru(effectivePassthru)
         backend.sendJSON([
             "cmd": "start", "session_id": id,
             "engine": config.asr.engine,
@@ -856,6 +865,7 @@ final class AppState: ObservableObject {
         isRecording = false
         isFinishing = true
         audioLevel = 0
+        panelController?.updatePassthru(effectivePassthru)
         if hadAppleSpeech, #available(macOS 26.0, *), let speechEngine = self.appleSpeechEngineBox as? AppleSpeechEngine {
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -885,6 +895,7 @@ final class AppState: ObservableObject {
         isRecording = false
         isFinishing = false
         audioLevel = 0
+        panelController?.updatePassthru(effectivePassthru)
         activePartial = nil
         sessionID = nil
         pendingTranslations = 0

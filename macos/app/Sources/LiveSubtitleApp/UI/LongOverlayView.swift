@@ -26,7 +26,7 @@ struct LongOverlayView: View {
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(.white.opacity(0.94))
                 Spacer()
-                if !appState.passthru {
+                if appState.overlayInteractive {
                     Button(uiState.followBottom ? "自动滚底: 开" : "自动滚底: 关") {
                         uiState.followBottom.toggle()
                     }
@@ -103,14 +103,15 @@ struct LongOverlayView: View {
         )
         .liquidGlassCard(cornerRadius: 18)
         .overlay(alignment: .bottomTrailing) {
-            if !appState.passthru {
+            if appState.overlayInteractive {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.55))
                     .padding(10)
             }
         }
         .padding(4)
+        .background(appState.overlayInteractive ? Color.white.opacity(0.002) : Color.clear)
     }
 
     @ViewBuilder
