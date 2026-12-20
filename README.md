@@ -2,12 +2,12 @@
 
 > 把电脑里正在播放的声音，变成屏幕上一行行清晰的字幕。
 
-本项目为「实时字幕」的跨平台本地离线实现，仓库内按平台**独立存储**（`windows/` 与 `macos/`）：
+本项目为「实时字幕」的跨平台本地离线实现，仓库内按平台**独立存储**（`win/` 与 `macos/`），并维护 `main`（双端汇总）、`win`（Windows 独立分支）、`macos`（macOS 独立分支）三个分支：
 
-- **Windows 版（`windows/`）**：支持 AMD、NVIDIA 等 Vulkan 显卡，**不需要 CUDA**；开箱轻量包首次启动自动下载模型，装好后完全离线使用。
+- **Windows 版（`win/`）**：支持 AMD、NVIDIA 等 Vulkan 显卡，**不需要 CUDA**；开箱轻量包首次启动自动下载模型，装好后完全离线使用。
 - **macOS 版（`macos/`）**：面向 Apple Silicon（**macOS 15.0 及以上**）的原生 SwiftUI 应用，自动适配 macOS 15.x 与 macOS 26+；基于系统原生 Core Audio 捕获系统音，支持 Apple Speech 端侧识别（macOS 26+）、MLX GPU 精校（macOS 15+ 通用）与 Apple 系统离线翻译。
 
-![快捷控制面板](<windows/src/release_docs/界面预览/快捷控制面板.png>)
+![快捷控制面板](<win/src/release_docs/界面预览/快捷控制面板.png>)
 
 ---
 
@@ -21,7 +21,7 @@
 - **常用功能齐全**：历史记录、术语词典自动纠错、Word 导出、文本日志、分页日志、托盘和全局热键（`S/O/P/L/M/Q/X`）。
 - **轻量安装**：压缩包约 86 MiB，不捆绑大模型。首次双击 exe 会自动下载并做 SHA-256 校验（共约 1.26 GiB）；支持断点续传与重试，装好后完全离线。**不需要 Python，也不需要让 AI 帮忙装。**
 
-![首次安装模型](<windows/src/release_docs/界面预览/首次安装模型.png>)
+![首次安装模型](<win/src/release_docs/界面预览/首次安装模型.png>)
 
 ## 📦 快速开始（Windows）
 
@@ -42,11 +42,11 @@
 
 | 历史记录 | 模型与引擎 |
 |---|---|
-| ![历史记录](<windows/src/release_docs/界面预览/历史记录.png>) | ![模型与引擎](<windows/src/release_docs/界面预览/模型与引擎.png>) |
+| ![历史记录](<win/src/release_docs/界面预览/历史记录.png>) | ![模型与引擎](<win/src/release_docs/界面预览/模型与引擎.png>) |
 
 | 术语词典 | 悬浮字幕 |
 |---|---|
-| ![术语词典](<windows/src/release_docs/界面预览/术语词典.png>) | ![悬浮字幕](<windows/src/release_docs/界面预览/悬浮字幕.png>) |
+| ![术语词典](<win/src/release_docs/界面预览/术语词典.png>) | ![悬浮字幕](<win/src/release_docs/界面预览/悬浮字幕.png>) |
 
 ## 🧠 技术路线（Windows）
 
@@ -103,7 +103,16 @@ macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 
   └─ Apple Native Translation（26+ 直连 / 15.x 桥接，系统离线语言包）→ 双语对照 / 历史 / 日志 / Word
 ```
 
-### 快速构建与运行（macOS）
+### 快速开始（macOS）
+
+#### 方式一：直接下载 Release 压缩包（推荐）
+
+1. 从 [Releases](https://github.com/DuanTCJ/LiveSubtitle/releases/latest) 下载 `LiveSubtitle-macOS-arm64.zip`（支持 Apple Silicon，macOS 15.0+ / macOS 26+，已内嵌独立 Python 3.12 运行时与 MLX 依赖）。
+2. 解压后将 `LiveSubtitle.app` 拖入「应用程序」文件夹。
+3. 由于当前无 Apple Developer 开发者证书签名，首次打开如遇门禁提示，可在终端执行一次 `xattr -dr com.apple.quarantine /Applications/LiveSubtitle.app`，或在「系统设置 → 隐私与安全性」点击「仍要打开」。
+4. macOS 26+ 默认可直接用 Apple Speech 零下载启动；macOS 15.x 或需 MLX Whisper 精校时，可在应用内「模型与引擎」下载 `whisper-large-v3-turbo-8bit` 模型。
+
+#### 方式二：从源码本地构建
 
 完整步骤与常见问题见 [`macos/README.md`](macos/README.md)：
 
@@ -129,7 +138,7 @@ open ./build/LiveSubtitle.app
 
 ## ⚖️ Windows 与 macOS 功能差异对比
 
-| 维度 | Windows Vulkan 版（`windows/`） | macOS 原生版（`macos/`） |
+| 维度 | Windows Vulkan 版（`win/`） | macOS 原生版（`macos/`） |
 |---|---|---|
 | **系统与硬件要求** | Windows 10 / 11 x64；支持 Vulkan 的 AMD / NVIDIA 显卡（无显卡可切 CPU 双通道） | Apple Silicon（M 系列芯片），**macOS 15.0 及以上**（自动适配 macOS 15.x / 26+） |
 | **系统音频捕获** | WASAPI loopback（捕获默认播放设备） | Core Audio Process Tap（原生抓取，无需 BlackHole 等虚拟声卡） |
@@ -140,17 +149,20 @@ open ./build/LiveSubtitle.app
 | **悬浮窗与外观** | 短字幕条 / 长文面板、字号、透明度、鼠标穿透、悬浮窗预览 | 底部短字幕条 / 右侧长文面板、字号、透明度、默认鼠标穿透、双语排版、8 方向缩放与停录 5 秒自动隐藏 |
 | **历史 / 术语 / 导出** | 历史记录、术语词典纠错、Word 导出、文本日志、分页日志窗口 | 历史记录、术语表纠错、Word 导出、实时带时间戳文本日志、独立错误日志 |
 | **全局热键** | `Ctrl + Alt + Shift + S/O/P/L/M/Q/X`（含预览 `P`、退出 `X`） | `Cmd + Option + Shift + S/L/T/M/Q/O`（含翻译 `T`，无 `P/X`） |
-| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | 本地脚本一键打包为 `LiveSubtitle.app`（内嵌独立 Python 3.12 运行时，支持 Launchpad 安装；26+ 默认引擎免下载模型） |
+| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | GitHub Releases 提供 `LiveSubtitle-macOS-arm64.zip`（内嵌 Python 3.12 运行时），亦支持本地脚本一键打包 |
 | **数据目录** | 程序同目录 `models/` 等本地目录（删文件夹即卸载） | `~/Library/Application Support/LiveSubtitle/`（含配置、模型、历史、日志、导出） |
 
 ---
 
-## 📁 仓库结构
+## 📁 仓库结构与分支
+
+仓库保留三个分支：`main`（双端总览与合并主干）、`win`（Windows 独立分支）、`macos`（macOS 独立分支）。
 
 ```text
 LiveSubtitle/
 ├── README.md                              双端总览、快速开始与功能差异说明（本文件）
-├── windows/                               Windows Vulkan 版（独立存储）
+├── .github/workflows/build-macos.yml      macOS arm64 (15.0+) 自动构建与 Release 发布工作流
+├── win/                                   Windows Vulkan 版（独立存储）
 │   ├── README.md                          Windows 版原始完整说明
 │   ├── ui/                                PySide6 界面、控制器、识别后端、首启模型安装器
 │   └── src/
@@ -180,7 +192,7 @@ LiveSubtitle/
 - NVIDIA GeForce RTX 4070 Laptop GPU（Windows 11，驱动 581.42）：同一运行时与 GGML Q8_0，`using Vulkan0 backend`，中文测试句 `Whisper` 精校正确；预热后常驻服务单次约 0.5 秒。
 - CPU 双通道：SenseVoice 句末精校 2 句，不调用 Vulkan，通过。
 - 界面：鼠标穿透、短/长字幕、字号/透明度、文字日志、术语、历史复制/删除/导出 Word、日志窗口、首次模型安装、断点续传等自动化回归。
-- 详细记录见 [测试报告](<windows/src/release_docs/测试报告.md>)，操作见 [使用说明](<windows/src/release_docs/使用说明.txt>)。
+- 详细记录见 [测试报告](<win/src/release_docs/测试报告.md>)，操作见 [使用说明](<win/src/release_docs/使用说明.txt>)。
 
 **Windows 已知边界：** 自动翻译（原 opus-mt 组件）未内置，Windows 版无翻译页与 T 热键（如需离线翻译请参考 macOS 版）；多显示器/不同 DPI 未系统测试；托盘单击与 O/P/L/M/Q 热键只做了代码路径与注册检查，S/X 热键有真实按键验证。
 
@@ -197,6 +209,6 @@ LiveSubtitle/
 
 ## 🙏 致谢
 
-感谢原「实时字幕」程序以及 Windows / macOS 社区适配的贡献者，也感谢这些开源项目与生态：whisper.cpp、Whisper、MLX / mlx-whisper、sherpa-onnx、PySide6/Qt、PyAudioWPatch、python-docx、Apple Speech & Translation。Windows 版第三方许可与来源见 [第三方许可与来源](<windows/src/release_docs/第三方许可与来源.txt>)。
+感谢原「实时字幕」程序以及 Windows / macOS 社区适配的贡献者，也感谢这些开源项目与生态：whisper.cpp、Whisper、MLX / mlx-whisper、sherpa-onnx、PySide6/Qt、PyAudioWPatch、python-docx、Apple Speech & Translation。Windows 版第三方许可与来源见 [第三方许可与来源](<win/src/release_docs/第三方许可与来源.txt>)。
 
 本项目是非官方社区适配，与原始程序的作者不构成隶属关系；原程序及依赖的版权归各自作者。
