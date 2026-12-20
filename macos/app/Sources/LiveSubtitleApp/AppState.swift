@@ -296,6 +296,8 @@ final class AppState: ObservableObject {
     private var drained = false
     private var quitPending = false
     private var translationTimeout: Task<Void, Never>?
+    private var overlayAutoHideTask: Task<Void, Never>?
+    private let overlayAutoHideDelaySeconds: UInt64 = 5
     private let hotkeyManager = GlobalHotkeyManager()
     private var panelController: SubtitlePanelController?
     private var managerWindowController: HistoryWindowController?
@@ -710,6 +712,7 @@ final class AppState: ObservableObject {
             config.appearance.long.custom_height = rect.size.height
         }
         saveConfig()
+        noteOverlayActivity()
     }
 
     var hasCustomOverlayGeometry: Bool {
@@ -746,6 +749,7 @@ final class AppState: ObservableObject {
             return
         }
         statusBanner = nil
+        cancelOverlayAutoHide()
         segments.removeAll()
         activePartial = nil
 
@@ -904,17 +908,48 @@ final class AppState: ObservableObject {
         if quitPending {
             quitPending = false
             NSApp.reply(toApplicationShouldTerminate: saved)
+        } else if overlayVisible {
+            scheduleOverlayAutoHide()
         }
     }
 
     func showOverlayPreview() {
+        cancelOverlayAutoHide()
         overlayVisible = true
         panelController?.show()
     }
 
     func hideOverlay() {
+        cancelOverlayAutoHide()
         overlayVisible = false
         panelController?.hide()
+    }
+
+    func noteOverlayActivity() {
+        guard overlayAutoHideTask != nil else { return }
+        scheduleOverlayAutoHide()
+    }
+
+    private func scheduleOverlayAutoHide() {
+        overlayAutoHideTask?.cancel()
+        let delay = overlayAutoHideDelaySeconds
+        overlayAutoHideTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !self.isRecording, !self.isFinishing, self.overlayVisible else {
+                self?.overlayAutoHideTask = nil
+                return
+            }
+            if self.panelController?.isUserInteracting == true {
+                self.scheduleOverlayAutoHide()
+                return
+            }
+            self.hideOverlay()
+        }
+    }
+
+    private func cancelOverlayAutoHide() {
+        overlayAutoHideTask?.cancel()
+        overlayAutoHideTask = nil
     }
 
     func openManagerWindow() {
@@ -1091,6 +1126,7 @@ final class AppState: ObservableObject {
     }
 
     func shutdown() {
+        cancelOverlayAutoHide()
         audioTap.stop()
         appleTranslator.shutdown()
         hotkeyManager.unregisterAll()

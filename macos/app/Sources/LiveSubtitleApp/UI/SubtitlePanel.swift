@@ -55,6 +55,9 @@ final class SubtitleFloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     var onGeometryChanged: ((NSRect) -> Void)?
+    var onUserActivity: (() -> Void)?
+    private(set) var isPointerInside = false
+    var isUserInteracting: Bool { isPointerInside || isTrackingGesture }
 
     private struct ResizeEdges: OptionSet {
         let rawValue: Int
@@ -86,6 +89,8 @@ final class SubtitleFloatingPanel: NSPanel {
     }
 
     func handleHover(at windowPoint: NSPoint) {
+        isPointerInside = true
+        onUserActivity?()
         guard !ignoresMouseEvents, !isTrackingGesture else { return }
         let edges = hitEdges(at: windowPoint)
         if edges.isEmpty,
@@ -99,6 +104,8 @@ final class SubtitleFloatingPanel: NSPanel {
     }
 
     func handleHoverExit() {
+        isPointerInside = false
+        onUserActivity?()
         guard !isTrackingGesture else { return }
         NSCursor.arrow.set()
     }
@@ -304,6 +311,10 @@ final class SubtitlePanelController {
         panel?.orderFrontRegardless()
     }
 
+    var isUserInteracting: Bool {
+        panel?.isUserInteracting ?? false
+    }
+
     func hide() {
         panel?.orderOut(nil)
     }
@@ -373,6 +384,11 @@ final class SubtitlePanelController {
         p.onGeometryChanged = { [weak appState] newFrame in
             Task { @MainActor in
                 appState?.updateOverlayCustomFrame(newFrame)
+            }
+        }
+        p.onUserActivity = { [weak appState] in
+            Task { @MainActor in
+                appState?.noteOverlayActivity()
             }
         }
 
