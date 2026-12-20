@@ -14,6 +14,7 @@ __pycache__/
 macos/app/.build/
 macos/app/.swiftpm/
 macos/build/
+*.app/
 
 # Windows build & packaging artifacts
 build/
@@ -23,8 +24,8 @@ backup/
 tools/
 *.zip
 *.zip.sha256.txt
-windows/tests/screenshots/
-windows/tests/audio/
+win/tests/screenshots/
+win/tests/audio/
 tests/screenshots/
 tests/audio/
 
