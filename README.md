@@ -7,9 +7,20 @@
 - **Windows 版（`win/`）**：支持 AMD、NVIDIA 等 Vulkan 显卡，**不需要 CUDA**；开箱轻量包首次启动自动下载模型，装好后完全离线使用。
 - **macOS 版（`macos/`）**：面向 Apple Silicon（**macOS 15.0 及以上**）的原生 SwiftUI 应用，自动适配 macOS 15.x 与 macOS 26+；基于系统原生 Core Audio 捕获系统音，支持 Apple Speech 端侧识别（macOS 26+）、MLX GPU 精校（macOS 15+ 通用）与 Apple 系统离线翻译。
 
-| Windows 快捷控制面板 | macOS 菜单栏控制面板（Liquid Glass） |
-|---|---|
-| ![Windows 快捷控制面板](<win/src/release_docs/界面预览/快捷控制面板.png>) | ![macOS 菜单栏控制面板](<macos/docs/preview_popover.jpg>) |
+<table>
+  <tr>
+    <th align="center">Windows 快捷控制面板</th>
+    <th align="center">macOS 菜单栏控制面板（Liquid Glass）</th>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="win/src/release_docs/界面预览/快捷控制面板.png" alt="Windows 快捷控制面板" height="520" />
+    </td>
+    <td align="center" width="50%">
+      <img src="macos/docs/preview_popover.jpg" alt="macOS 菜单栏控制面板" height="520" />
+    </td>
+  </tr>
+</table>
 
 ---
 
