@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "LiveSubtitleApp",
     platforms: [
-        .macOS(.v14)
+        .macOS("26.0")
     ],
     products: [
         .executable(name: "LiveSubtitleApp", targets: ["LiveSubtitleApp"])
@@ -20,6 +20,9 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("Carbon"),
+                .linkedFramework("Translation"),
+                .linkedFramework("NaturalLanguage"),
+                .linkedFramework("Speech"),
             ]
         )
     ]

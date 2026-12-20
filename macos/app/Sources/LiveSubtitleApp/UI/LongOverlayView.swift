@@ -78,7 +78,7 @@ struct LongOverlayView: View {
                     }
                     .padding(16)
                 }
-                .onChange(of: appState.segments.count) { _, _ in
+                .onChange(of: appState.segments.last) { _, _ in
                     guard uiState.followBottom else { return }
                     if let last = appState.segments.last {
                         withAnimation(.easeOut(duration: 0.15)) {
@@ -102,28 +102,40 @@ struct LongOverlayView: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         )
         .liquidGlassCard(cornerRadius: 18)
+        .overlay(alignment: .bottomTrailing) {
+            if !appState.passthru {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.45))
+                    .padding(10)
+            }
+        }
         .padding(4)
     }
 
     @ViewBuilder
     private func segmentRow(_ seg: SubtitleSegment) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top, spacing: 8) {
-                Text("[\(seg.formattedTime)]")
-                    .font(.system(size: max(12, fontSize - 1.5), design: .monospaced))
-                    .foregroundColor(.cyan.opacity(0.9))
-                Text(seg.text)
-                    .font(.system(size: fontSize, weight: seg.isRefined ? .medium : .regular))
-                    .foregroundColor(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+        let translated = appState.translateEnabled && !seg.translation.isEmpty
+        let layout = appState.bilingualLayout
+        HStack(alignment: .top, spacing: 8) {
+            Text("[\(seg.formattedTime)]")
+                .font(.system(size: max(12, fontSize - 1.5), design: .monospaced))
+                .foregroundColor(.cyan.opacity(0.9))
+            VStack(alignment: .leading, spacing: 4) {
+                if translated && layout != .originalTop {
+                    Text(seg.translation).foregroundColor(.green.opacity(0.92))
+                }
+                if !translated || layout != .translationOnly {
+                    Text(seg.text)
+                        .fontWeight(seg.isRefined ? .medium : .regular)
+                        .foregroundColor(.white)
+                }
+                if translated && layout == .originalTop {
+                    Text(seg.translation).foregroundColor(.green.opacity(0.92))
+                }
             }
-            if !seg.translation.isEmpty {
-                Text(seg.translation)
-                    .font(.system(size: fontSize))
-                    .foregroundColor(.green.opacity(0.92))
-                    .padding(.leading, 58)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .font(.system(size: fontSize))
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

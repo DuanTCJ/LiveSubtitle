@@ -20,7 +20,6 @@ from exporter import export_session_docx
 from history import HistoryStore
 from model_manager import ModelManager, resolve_data_dir
 from transcript_logger import TranscriptLogger
-from translator import MLXTranslator
 
 
 def _setup_error_logging(data_dir: Path) -> Path:
@@ -64,18 +63,13 @@ class BackendServer:
             data_dir=data_dir,
             enabled=bool(self.config.get("logging", {}).get("enabled", True)),
         )
-        self.translator = MLXTranslator(
-            model_manager=self.model_manager,
-            target=str(self.config.get("translate", {}).get("target", "zh")),
-            max_chars=int(self.config.get("translate", {}).get("max_chars", 400)),
-        )
 
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._clients: Set[ServerConnection] = set()
+        self._owner: Optional[ServerConnection] = None
         self.pipeline = ASRPipeline(
             model_manager=self.model_manager,
             emit=self.emit_threadsafe,
-            translator=self.translator,
             config=self.config,
             transcript_logger=self.transcript_logger,
         )
@@ -146,13 +140,22 @@ class BackendServer:
 
             async for message in ws:
                 if isinstance(message, bytes):
-                    self.pipeline.feed_pcm(message)
+                    if ws is self._owner:
+                        self.pipeline.feed_pcm(message)
                 elif isinstance(message, str):
                     await self._handle_command(ws, message)
         except websockets.ConnectionClosed:
             pass
         finally:
             self._clients.discard(ws)
+            if self._owner is ws and self.pipeline.session_id:
+                await asyncio.to_thread(self.pipeline.drain)
+                self._save_session()
+
+    def _save_session(self) -> None:
+        result = self.pipeline.finish()
+        self._owner = None
+        self.history.save_session(**result)
 
     async def _handle_command(self, ws: ServerConnection, raw: str) -> None:
         try:
@@ -163,36 +166,55 @@ class BackendServer:
 
         cmd = str(msg.get("cmd", ""))
 
+        session_id = str(msg.get("session_id", ""))
+        if cmd in ("stop", "finish", "save_translation", "external_segment"):
+            if self._owner is not ws or session_id != self.pipeline.session_id:
+                return
+
         if cmd == "start":
+            if self._owner is not None or not session_id:
+                await self._send(ws, {"type": "save_failed", "session_id": session_id,
+                                      "message": "录制会话仍在处理中"})
+                return
+            self._owner = ws
             engine = msg.get("engine")
             translate = msg.get("translate")
             self.pipeline.start(
+                session_id=session_id,
                 engine=str(engine) if engine else None,
                 translate=bool(translate) if translate is not None else None,
             )
         elif cmd == "stop":
-            result = await asyncio.to_thread(self.pipeline.stop, True, 4.0)
-            saved = self.history.save_session(
-                segments=result.get("segments", []),
-                duration=float(result.get("duration", 0.0)),
-                engine=str(result.get("engine", "")),
-            )
-            if saved is not None:
-                await self._broadcast(
-                    {"type": "history_list", "items": self.history.list_sessions()}
-                )
+            await asyncio.to_thread(self.pipeline.drain)
+        elif cmd == "finish":
+            if self.pipeline.is_recording:
+                return
+            try:
+                self._save_session()
+            except OSError as exc:
+                self.logger.exception("Failed to save history")
+                await self._send(ws, {"type": "save_failed", "session_id": session_id,
+                                      "message": f"历史记录保存失败: {exc}"})
+                return
+            await self._send(ws, {"type": "saved", "session_id": session_id})
+            await self._broadcast({"type": "history_list", "items": self.history.list_sessions()})
+        elif cmd == "external_segment":
+            idx = int(msg.get("idx", 0))
+            t = float(msg.get("t", 0.0))
+            text = str(msg.get("text", ""))
+            if idx > 0 and text.strip():
+                self.pipeline.record_external_segment(session_id, idx, t, text)
+        elif cmd == "save_translation":
+            idx = int(msg.get("idx", 0))
+            translation = str(msg.get("translation", ""))
+            if idx > 0 and translation.strip():
+                self.pipeline.record_external_translation(session_id, idx, translation)
         elif cmd == "update_config":
             cfg = msg.get("config")
             if isinstance(cfg, dict):
                 self.config = cfg
                 self.pipeline.apply_config(cfg)
-                try:
-                    self.config_path.write_text(
-                        json.dumps(cfg, ensure_ascii=False, indent=2),
-                        encoding="utf-8",
-                    )
-                except Exception:
-                    pass
+                # Swift owns config.json. This message only updates runtime settings.
                 await self._send(
                     ws,
                     {
@@ -202,7 +224,9 @@ class BackendServer:
                         "refine_ready": self.pipeline.refine_ready,
                     },
                 )
-        elif cmd == "check_models":
+        elif cmd in ("check_models", "model_removed"):
+            if cmd == "model_removed":
+                self.pipeline.release_model(str(msg.get("key", "")))
             await self._send(
                 ws,
                 {
@@ -211,7 +235,7 @@ class BackendServer:
                 },
             )
         elif cmd == "download_models":
-            targets = msg.get("targets") or ["streaming_paraformer", "mlx_whisper"]
+            targets = msg.get("targets") or ["mlx_whisper"]
             if isinstance(targets, list):
                 threading.Thread(
                     target=self._download_worker,
@@ -236,6 +260,18 @@ class BackendServer:
         elif cmd == "delete_history":
             session_id = str(msg.get("id", ""))
             self.history.delete_session(session_id)
+            await self._broadcast(
+                {"type": "history_list", "items": self.history.list_sessions()}
+            )
+        elif cmd == "delete_histories":
+            raw_ids = msg.get("ids") or []
+            if isinstance(raw_ids, list):
+                self.history.delete_sessions([str(i) for i in raw_ids])
+            await self._broadcast(
+                {"type": "history_list", "items": self.history.list_sessions()}
+            )
+        elif cmd == "delete_all_history":
+            self.history.delete_all_sessions()
             await self._broadcast(
                 {"type": "history_list", "items": self.history.list_sessions()}
             )

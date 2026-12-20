@@ -24,6 +24,7 @@ final class BackendClient {
     func start(dataDir: URL) {
         stateQueue.async { [weak self] in
             guard let self else { return }
+            guard self.process == nil else { return }
             self.isStopping = false
             self.launchProcessAndConnect(dataDir: dataDir)
         }
@@ -62,19 +63,32 @@ final class BackendClient {
 
     func sendJSON(_ dict: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
-              let text = String(data: data, encoding: .utf8) else {
-            return
-        }
-        stateQueue.async { [weak self] in
-            guard let self, self.isConnected, let task = self.wsTask else { return }
-            task.send(.string(text)) { _ in }
-        }
+              let text = String(data: data, encoding: .utf8) else { return }
+        send(.string(text))
     }
 
     func sendPCM(_ pcmData: Data) {
+        send(.data(pcmData))
+    }
+
+    private func send(_ message: URLSessionWebSocketTask.Message) {
         stateQueue.async { [weak self] in
             guard let self, self.isConnected, let task = self.wsTask else { return }
-            task.send(.data(pcmData)) { _ in }
+            task.send(message) { [weak self] error in
+                if let error { self?.disconnected(task, error: error) }
+            }
+        }
+    }
+
+    private func disconnected(_ task: URLSessionWebSocketTask, error: Error) {
+        stateQueue.async { [weak self] in
+            guard let self, !self.isStopping, self.wsTask === task else { return }
+            self.wsTask = nil
+            self.session?.invalidateAndCancel()
+            if let proc = self.process, proc.isRunning { proc.terminate() }
+            self.process = nil
+            self.isConnected = false
+            self.notifyConnection(false, "WebSocket 断开: \(error.localizedDescription)")
         }
     }
 
@@ -91,6 +105,16 @@ final class BackendClient {
             let bundled = URL(fileURLWithPath: resPath).appendingPathComponent("backend")
             if fm.fileExists(atPath: bundled.appendingPathComponent("server.py").path) {
                 return bundled
+            }
+            let pointerFile = URL(fileURLWithPath: resPath).appendingPathComponent("backend_dir.txt")
+            if let raw = try? String(contentsOf: pointerFile, encoding: .utf8) {
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    let pointed = URL(fileURLWithPath: trimmed)
+                    if fm.fileExists(atPath: pointed.appendingPathComponent("server.py").path) {
+                        return pointed
+                    }
+                }
             }
         }
 
@@ -110,10 +134,6 @@ final class BackendClient {
             probe = parent
         }
 
-        let devFallback = URL(fileURLWithPath: "/Users/craigl/AgentsWorkspace/LiveSubtitle/macos/backend")
-        if fm.fileExists(atPath: devFallback.appendingPathComponent("server.py").path) {
-            return devFallback
-        }
         return nil
     }
 
@@ -123,18 +143,24 @@ final class BackendClient {
             return
         }
 
-        let venvPython = backendDir.appendingPathComponent(".venv/bin/python")
-        let serverPy = backendDir.appendingPathComponent("server.py")
-
-        guard FileManager.default.isExecutableFile(atPath: venvPython.path) else {
-            notifyConnection(false, "未找到 Python 虚拟环境，请先运行 macos/scripts/setup_python.sh")
+        let runtime = backendDir.appendingPathComponent("runtime/bin/python3.12")
+        let pythonCandidates: [URL] = [
+            runtime,
+            URL(fileURLWithPath: "/opt/homebrew/bin/python3.12"),
+            URL(fileURLWithPath: "/usr/local/bin/python3.12"),
+            URL(fileURLWithPath: "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12"),
+            backendDir.appendingPathComponent(".venv/bin/python"),
+        ]
+        guard let venvPython = pythonCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
+            notifyConnection(false, "未找到系统 Python 3.12，请先运行 macos/scripts/setup_python.sh")
             return
         }
+        let serverPy = backendDir.appendingPathComponent("server.py")
 
         let proc = Process()
         proc.executableURL = venvPython
         proc.arguments = [
-            serverPy.path,
+            "-B", "-s", "-E", serverPy.path,
             "--port", "0",
             "--token", token,
             "--data-dir", dataDir.path
@@ -142,7 +168,8 @@ final class BackendClient {
         proc.currentDirectoryURL = backendDir
 
         var env = ProcessInfo.processInfo.environment
-        env["PYTHONUNBUFFERED"] = "1"
+        env.removeValue(forKey: "PYTHONPATH")
+        env.removeValue(forKey: "PYTHONHOME")
         proc.environment = env
 
         let inPipe = Pipe()
@@ -160,7 +187,11 @@ final class BackendClient {
         proc.terminationHandler = { [weak self] terminated in
             guard let self else { return }
             self.stateQueue.async {
-                if !self.isStopping {
+                if !self.isStopping && self.process === terminated {
+                    self.process = nil
+                    self.wsTask?.cancel(with: .goingAway, reason: nil)
+                    self.wsTask = nil
+                    self.session?.invalidateAndCancel()
                     self.isConnected = false
                     self.notifyConnection(false, "后端进程已退出 (code=\(terminated.terminationStatus))")
                 }
@@ -170,6 +201,7 @@ final class BackendClient {
         do {
             try proc.run()
         } catch {
+            self.process = nil
             notifyConnection(false, "启动 Python 后端失败: \(error.localizedDescription)")
             return
         }
@@ -193,6 +225,12 @@ final class BackendClient {
             errLogHandle?.write(data)
         }
 
+        stateQueue.asyncAfter(deadline: .now() + 15) { [weak self, weak proc] in
+            guard let self, let proc, self.process === proc, !self.isConnected else { return }
+            self.process = nil
+            proc.terminate()
+            self.notifyConnection(false, "等待 Python 后端就绪超时")
+        }
         // Wait for the JSON ready line on stdout
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
@@ -200,12 +238,11 @@ final class BackendClient {
             var buffer = Data()
             var port: Int?
 
-            let deadline = Date().addingTimeInterval(15.0)
-            while Date() < deadline && !self.isStopping {
+            while true {
                 let chunk = handle.availableData
                 if chunk.isEmpty { break }
                 buffer.append(chunk)
-                if let nlIdx = buffer.firstIndex(of: 0x0A) {
+                while let nlIdx = buffer.firstIndex(of: 0x0A) {
                     let lineData = buffer.subdata(in: 0..<nlIdx)
                     if let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
                        let ready = obj["ready"] as? Bool, ready,
@@ -215,14 +252,18 @@ final class BackendClient {
                     }
                     buffer.removeSubrange(0...nlIdx)
                 }
+                if port != nil { break }
             }
 
             if let port {
                 self.stateQueue.async {
+                    guard self.process === proc else { return }
                     self.connectWebSocket(port: port)
                 }
-            } else if !self.isStopping {
-                self.notifyConnection(false, "等待 Python 后端就绪超时")
+                // Keep consuming stdout so verbose native libraries cannot fill the pipe.
+                handle.readabilityHandler = { pipe in
+                    if pipe.availableData.isEmpty { pipe.readabilityHandler = nil }
+                }
             }
         }
     }
@@ -276,11 +317,7 @@ final class BackendClient {
                 self.receiveLoop(task: task)
 
             case .failure(let error):
-                self.stateQueue.async {
-                    guard !self.isStopping else { return }
-                    self.isConnected = false
-                    self.notifyConnection(false, "WebSocket 断开: \(error.localizedDescription)")
-                }
+                self.disconnected(task, error: error)
             }
         }
     }

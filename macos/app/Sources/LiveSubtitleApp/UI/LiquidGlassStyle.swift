@@ -35,6 +35,7 @@ struct LiquidGlassPillButtonStyle: ButtonStyle {
         let activeTint = tint ?? Color.accentColor
 
         configuration.label
+            .lineLimit(1)
             .foregroundColor(prominent ? .white : .primary)
             .padding(.horizontal, hPad)
             .padding(.vertical, vPad)

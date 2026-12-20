@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import threading
 from dataclasses import dataclass
@@ -32,55 +33,15 @@ class ModelSpec:
 
 
 DEFAULT_MODEL_SPECS: Dict[str, ModelSpec] = {
-    "streaming_paraformer": ModelSpec(
-        key="streaming_paraformer",
-        display_name="流式预览 (Paraformer 中英)",
-        repo_id="csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en",
-        subdir="sherpa-onnx-streaming-paraformer-bilingual-zh-en",
-        required_files=("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
-        allow_patterns=("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"),
-        approx_size_mb=230,
-        role="streaming",
-    ),
     "mlx_whisper": ModelSpec(
         key="mlx_whisper",
-        display_name="多语种精校 (Whisper v3 Turbo 8bit MLX)",
+        display_name="Whisper MLX (v3 Turbo 8bit 多语种)",
         repo_id="mlx-community/whisper-large-v3-turbo-8bit",
         subdir="whisper-large-v3-turbo-8bit",
         required_files=("config.json",),
         allow_patterns=None,
         approx_size_mb=865,
         role="refine",
-    ),
-    "parakeet_en": ModelSpec(
-        key="parakeet_en",
-        display_name="纯英语极速精校 (Parakeet TDT 0.6B v2 MLX)",
-        repo_id="mlx-community/parakeet-tdt-0.6b-v2",
-        subdir="parakeet-tdt-0.6b-v2",
-        required_files=("config.json",),
-        allow_patterns=None,
-        approx_size_mb=2400,
-        role="refine",
-    ),
-    "sensevoice_cpu": ModelSpec(
-        key="sensevoice_cpu",
-        display_name="CPU 省电兜底 (SenseVoice 多语种 int8)",
-        repo_id="csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-        subdir="sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-        required_files=("model.int8.onnx", "tokens.txt"),
-        allow_patterns=("model.int8.onnx", "tokens.txt"),
-        approx_size_mb=240,
-        role="refine",
-    ),
-    "translate_mlx": ModelSpec(
-        key="translate_mlx",
-        display_name="MLX 离线翻译 (Qwen2.5-0.5B-Instruct 4bit)",
-        repo_id="mlx-community/Qwen2.5-0.5B-Instruct-4bit",
-        subdir="Qwen2.5-0.5B-Instruct-4bit",
-        required_files=("config.json",),
-        allow_patterns=None,
-        approx_size_mb=350,
-        role="translate",
     ),
 }
 
@@ -151,17 +112,29 @@ class ModelManager:
         target = self.model_path(key)
         if not target.is_dir():
             return False
-        for req in spec.required_files:
-            if not (target / req).exists():
+        def present(name: str) -> bool:
+            path = target / name
+            return path.is_file() and path.stat().st_size > 0
+
+        try:
+            if not all(present(name) for name in spec.required_files):
                 return False
-        if spec.allow_patterns is None:
-            has_weights = any(
-                target.glob(pat)
-                for pat in ("*.safetensors", "*.npz", "*.bin", "*.onnx")
-            )
-            if not has_weights:
+            if spec.allow_patterns is not None:
+                return True
+            if not isinstance(json.loads((target / "config.json").read_text()), dict):
                 return False
-        return True
+            indices = list(target.glob("*.safetensors.index.json"))
+            if indices:
+                for index in indices:
+                    shards = json.loads(index.read_text())["weight_map"].values()
+                    if not shards or not all(present(name) for name in set(shards)):
+                        return False
+                return True
+            return any(present(name) for name in (
+                "model.safetensors", "weights.safetensors", "weights.npz", "model.npz"
+            ))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return False
 
     def status_all(self) -> List[Dict[str, object]]:
         items: List[Dict[str, object]] = []
@@ -183,6 +156,20 @@ class ModelManager:
                     "approx_size_mb": spec.approx_size_mb,
                 }
             )
+        # Older builds could install another Whisper quantization. Keep it
+        # removable without offering it as a second active engine.
+        configured = {item["path"] for item in items}
+        for path in sorted(self.models_dir.glob("whisper-large-v3-turbo-[0-9]bit")):
+            if str(path) in configured or path.is_symlink() or not path.is_dir():
+                continue
+            if not (path / "config.json").is_file() or not any(path.glob("*.safetensors")):
+                continue
+            items.append({
+                "key": f"local:{path.name}", "name": f"Whisper Turbo {path.name.rsplit('-', 1)[-1]}（其他版本）",
+                "repo_id": f"mlx-community/{path.name}", "role": "local",
+                "ready": True, "downloading": False, "path": str(path),
+                "size_bytes": _dir_size_bytes(path),
+            })
         return items
 
     def download_model(
@@ -257,6 +244,8 @@ class ModelManager:
                     stop_poll.set()
                     poller.join(timeout=1.0)
 
+            if not self.is_ready(key):
+                raise RuntimeError(f"{spec.display_name} 模型文件不完整，请重试下载")
             if progress_cb:
                 progress_cb(key, 100.0, "ready", "Ready")
             return target
@@ -305,7 +294,7 @@ def _cli() -> None:
         print(f"[{name}] {status:11s} {pct:5.1f}% - {msg}", flush=True)
 
     if args.ensure_mvp:
-        mgr.ensure_models(["streaming_paraformer", "mlx_whisper"], progress_cb=_print_progress)
+        mgr.ensure_models(["mlx_whisper"], progress_cb=_print_progress)
     if args.download:
         mgr.ensure_models(args.download, progress_cb=_print_progress)
     if args.list or (not args.ensure_mvp and not args.download):

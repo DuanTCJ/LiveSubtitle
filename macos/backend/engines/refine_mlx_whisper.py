@@ -32,6 +32,9 @@ class RefineMLXWhisper:
             except OSError:
                 pass
 
+    def set_language(self, language: Optional[str]) -> None:
+        self.language = language if language and language != "auto" else None
+
     def warm_up(self) -> None:
         if self._warmed:
             return

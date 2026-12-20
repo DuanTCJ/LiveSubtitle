@@ -1,5 +1,7 @@
 # 实时字幕 macOS 版（使用说明）
 
+系统要求为 Apple Silicon Mac，macOS 26 或以上。构建后的 App 包含 Python 运行时和后端依赖，模型单独保存在用户数据目录。
+
 打开就能把 Mac 正在播放的声音（视频、网课、直播、会议）实时变成屏幕字幕，外语还能自动翻译成中文。  
 **全部在本机离线运行，不上传任何声音和文字**，也无需安装 BlackHole 等虚拟声卡。
 
@@ -37,7 +39,7 @@ cd /Users/craigl/AgentsWorkspace/LiveSubtitle/macos
 > ./backend/.venv/bin/python ./backend/model_manager.py --ensure-mvp --hf-endpoint https://hf-mirror.com
 > ```
 >
-> **需要外语自动翻中文？** 再补下一条翻译模型（约 350 MB，不需要翻译可不装）：
+> **翻译** 默认使用 Apple 本地翻译，在菜单栏安装所需的系统语言包。要使用可选的 MLX 翻译引擎，可下载以下模型（约 350 MB）。
 > ```bash
 > ./backend/.venv/bin/python ./backend/model_manager.py --download translate_mlx
 > ```
@@ -47,6 +49,8 @@ cd /Users/craigl/AgentsWorkspace/LiveSubtitle/macos
 ```bash
 ./scripts/build_app.sh
 ```
+
+首次打包会通过 uv 下载独立 Python 3.12 运行时，缓存到 `build/python`。以后修改 Python 或 Swift 源码、更新依赖后都需要重新打包。
 
 ### 第 4 步：启动「实时字幕」
 

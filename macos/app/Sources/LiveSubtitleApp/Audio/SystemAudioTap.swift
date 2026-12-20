@@ -3,9 +3,8 @@ import CoreAudio
 import AudioToolbox
 import Darwin
 
-/// Captures system-wide audio via Core Audio Process Tap (macOS 14.2+),
+/// Captures system-wide audio via Core Audio Process Tap (macOS 26+),
 /// downmixes to mono, resamples to 16000Hz Float32 PCM, and emits ~40ms chunks.
-@available(macOS 14.2, *)
 final class SystemAudioTap {
     typealias PCMCallback = (_ pcmData: Data, _ rms: Float) -> Void
 
@@ -31,8 +30,7 @@ final class SystemAudioTap {
     }
 
     func start(onPCM: @escaping PCMCallback) throws {
-        if isRunning { return }
-        self.onPCM = onPCM
+        if ioProcID != nil { return }
 
         var excludedProcesses: [AudioObjectID] = []
         if let selfObj = translatePIDToProcessObject(getpid()) {
@@ -124,7 +122,10 @@ final class SystemAudioTap {
             )
         }
 
+        bufferLock.lock()
+        self.onPCM = onPCM
         isRunning = true
+        bufferLock.unlock()
     }
 
     func stop() {
@@ -132,11 +133,13 @@ final class SystemAudioTap {
         let procID = ioProcID
         let currentTapID = tapID
 
+        bufferLock.lock()
         isRunning = false
+        onPCM = nil
+        bufferLock.unlock()
         ioProcID = nil
         aggregateDeviceID = kAudioObjectUnknown
         tapID = kAudioObjectUnknown
-        onPCM = nil
 
         if aggID != kAudioObjectUnknown {
             if let procID {
@@ -164,7 +167,10 @@ final class SystemAudioTap {
     }
 
     private func handleInputBufferList(_ inInputData: UnsafePointer<AudioBufferList>) {
-        guard isRunning else { return }
+        bufferLock.lock()
+        let running = isRunning
+        bufferLock.unlock()
+        guard running else { return }
         let abl = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInputData))
         guard !abl.isEmpty else { return }
 
@@ -220,6 +226,7 @@ final class SystemAudioTap {
         var chunksToEmit: [(Data, Float)] = []
 
         bufferLock.lock()
+        guard isRunning else { bufferLock.unlock(); return }
         if abs(ratio - 1.0) < 0.0001 {
             monoOutBuffer.append(contentsOf: monoInput)
         } else {

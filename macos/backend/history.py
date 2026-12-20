@@ -93,3 +93,20 @@ class HistoryStore:
             path.unlink()
             return True
         return False
+
+    def delete_sessions(self, session_ids: List[str]) -> int:
+        deleted = 0
+        for session_id in session_ids:
+            if self.delete_session(str(session_id)):
+                deleted += 1
+        return deleted
+
+    def delete_all_sessions(self) -> int:
+        deleted = 0
+        for path in list(self.history_dir.glob("*.json")):
+            try:
+                path.unlink()
+                deleted += 1
+            except OSError:
+                continue
+        return deleted

@@ -1,7 +1,14 @@
+import AppKit
 import SwiftUI
+import Translation
+
+final class PopoverTranslationUIState: ObservableObject {
+    @Published var translationConfig: Any? = nil
+}
 
 struct MenuBarPopoverView: View {
     @ObservedObject var appState: AppState
+    @StateObject private var trUI = PopoverTranslationUIState()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -30,15 +37,17 @@ struct MenuBarPopoverView: View {
         }
         .padding(16)
         .frame(width: 368)
+        .modifier(AppleTranslationDownloadModifier(trUI: trUI, appState: appState))
     }
 
     private var headerSection: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     Circle()
                         .fill(statusColor)
                         .frame(width: 10, height: 10)
+                        .frame(width: 16, height: 20)
                         .shadow(color: statusColor.opacity(0.65), radius: 4)
                     Text("实时字幕")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -55,18 +64,19 @@ struct MenuBarPopoverView: View {
             Spacer()
 
             Button(action: { appState.toggleRecording() }) {
-                Label(
-                    appState.isRecording ? "停止" : "开始",
-                    systemImage: appState.isRecording ? "stop.fill" : "play.fill"
-                )
+                HStack(alignment: .center, spacing: 7) {
+                    Image(systemName: appState.isFinishing ? "hourglass" : (appState.isRecording ? "stop.fill" : "play.fill"))
+                        .frame(width: 16, height: 18)
+                    Text(appState.isFinishing ? "保存中" : (appState.isRecording ? "停止" : "开始"))
+                }
                 .font(.system(size: 14, weight: .semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
+                .frame(minWidth: 66, minHeight: 24)
             }
             .adaptiveGlassButton(prominent: true, tint: appState.isRecording ? .red : .accentColor)
             .controlSize(.large)
+            .disabled(appState.isFinishing)
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, 14)
     }
 
     private func errorBannerCard(_ banner: String) -> some View {
@@ -99,80 +109,33 @@ struct MenuBarPopoverView: View {
 
     private var controlsCard: some View {
         VStack(alignment: .leading, spacing: 11) {
-            let installedEngines = appState.availableEngines
-            if installedEngines.count > 1 {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("精校引擎")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(.secondary)
-                    Picker("", selection: Binding(
-                        get: { appState.engine },
-                        set: { appState.engine = $0 }
-                    )) {
-                        ForEach(installedEngines) { eng in
-                            Text(eng.shortLabel)
-                                .font(.system(size: 13))
-                                .tag(eng)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .controlSize(.regular)
-                    .labelsHidden()
-                }
-            } else if let onlyEngine = installedEngines.first {
-                HStack {
-                    Text("精校引擎")
-                        .font(.system(size: 13.5, weight: .medium))
-                    Spacer()
-                    Text(onlyEngine.shortLabel)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .liquidGlassCapsule()
-                }
-            } else if appState.backendConnected {
-                HStack {
-                    Label("尚未安装精校模型", systemImage: "arrow.down.circle")
-                        .font(.system(size: 13))
-                        .foregroundColor(.orange)
-                    Spacer()
-                    Button("去下载") {
-                        appState.openManagerWindow()
-                    }
-                    .font(.system(size: 12.5, weight: .medium))
-                    .adaptiveGlassButton()
-                    .controlSize(.small)
-                }
+            choiceRow("识别引擎", ASREngine.allCases, $appState.engine,
+                      label: { $0.shortLabel },
+                      reason: { appState.engineUnavailableReason($0) })
+
+            choiceRow("偏向语言", PreferredLanguage.allCases, $appState.preferredLanguage,
+                      label: { $0.shortLabel },
+                      reason: { appState.languageUnavailableReason($0) },
+                      forceHorizontal: true)
+
+            if appState.engine == .appleSpeech {
+                Text("macOS听写API 仅支持中 / 日 / 英，其它语言请切换至 Whisper MLX")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.secondary)
+                    .padding(.top, -4)
             }
 
             Divider().opacity(0.35)
-
-            HStack {
-                Text("显示模式")
-                    .font(.system(size: 13.5, weight: .medium))
-                Spacer()
-                Picker("", selection: Binding(
-                    get: { appState.overlayMode },
-                    set: { appState.overlayMode = $0 }
-                )) {
-                    ForEach(OverlayMode.allCases) { m in
-                        Text(m.label).tag(m)
-                    }
+            choiceRow("显示模式", OverlayMode.allCases, $appState.overlayMode, label: { $0.label })
+            toggleRow(title: "实时翻译 (外语 → 中文)", isOn: $appState.translateEnabled)
+            if appState.translateEnabled {
+                if appState.applePackState == .needsDownload {
+                    Button("安装系统离线翻译包") { triggerApplePackDownload() }
+                        .adaptiveGlassButton(prominent: true, compact: true)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 172)
-                .labelsHidden()
-            }
-
-            if appState.isTranslateModelReady {
-                toggleRow(
-                    title: "MLX 离线翻译 (外语 → 中文)",
-                    isOn: Binding(
-                        get: { appState.translateEnabled },
-                        set: { appState.translateEnabled = $0 }
-                    )
-                )
+                choiceRow("双语样式", BilingualLayout.allCases, $appState.bilingualLayout,
+                          label: { $0.shortLabel })
             }
 
             toggleRow(
@@ -182,6 +145,13 @@ struct MenuBarPopoverView: View {
                     set: { appState.passthru = $0 }
                 )
             )
+
+            if !appState.passthru {
+                Text("已关闭穿透：可直接拖动字幕或拖拽四边调整宽高")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.secondary)
+                    .padding(.top, -4)
+            }
 
             toggleRow(
                 title: "实时写入文本日志 (带时间戳)",
@@ -193,6 +163,27 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 16)
+    }
+
+    private func choiceRow<Option: Equatable>(
+        _ title: String, _ options: [Option], _ selection: Binding<Option>,
+        label: (Option) -> String, reason: (Option) -> String? = { _ in nil },
+        forceHorizontal: Bool = false
+    ) -> some View {
+        let layout = (!forceHorizontal && options.count >= 4)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return layout {
+            Text(title)
+                .font(.system(size: 13.5, weight: .medium))
+                .frame(width: 60, alignment: .leading)
+            OptionSegments(title: title, labels: options.map(label), reasons: options.map(reason),
+                           selected: options.firstIndex(of: selection.wrappedValue)) { index in
+                selection.wrappedValue = options[index]
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func toggleRow(title: String, isOn: Binding<Bool>) -> some View {
@@ -209,11 +200,18 @@ struct MenuBarPopoverView: View {
 
     private var appearanceCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("字幕外观")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(.secondary)
                 Spacer()
+                if appState.hasCustomOverlayGeometry {
+                    Button("重置位置") {
+                        appState.resetOverlayGeometry()
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .adaptiveGlassButton(compact: true)
+                }
                 Button(appState.overlayVisible ? "隐藏悬浮窗" : "预览悬浮窗") {
                     if appState.overlayVisible {
                         appState.hideOverlay()
@@ -222,8 +220,7 @@ struct MenuBarPopoverView: View {
                     }
                 }
                 .font(.system(size: 12.5, weight: .medium))
-                .adaptiveGlassButton()
-                .controlSize(.small)
+                .adaptiveGlassButton(compact: true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -319,12 +316,20 @@ struct MenuBarPopoverView: View {
             Spacer()
 
             Button("退出") {
-                appState.shutdown()
                 NSApp.terminate(nil)
             }
             .font(.system(size: 13, weight: .medium))
             .adaptiveGlassButton()
             .controlSize(.regular)
+        }
+    }
+
+    private func triggerApplePackDownload() {
+        if #available(macOS 26.0, *) {
+            trUI.translationConfig = TranslationSession.Configuration(
+                source: Locale.Language(identifier: "en"),
+                target: Locale.Language(identifier: "zh-Hans")
+            )
         }
     }
 
@@ -335,7 +340,86 @@ struct MenuBarPopoverView: View {
 
     private var backendStatusText: String {
         if !appState.backendConnected { return "后端离线" }
-        if appState.isRecording { return appState.refineReady ? "录制中 · MLX 精校" : "录制中 · 流式识别" }
+        if appState.isFinishing { return "正在保存字幕…" }
+        if appState.isRecording {
+            return appState.refineReady ? "录制中 · \(appState.engine.shortLabel)" : "录制中 · 流式识别"
+        }
         return "本机离线已就绪"
+    }
+}
+
+/// AppKit exposes individual disabled segments and their native hover help.
+private struct OptionSegments: NSViewRepresentable {
+    let title: String
+    let labels: [String]
+    let reasons: [String?]
+    let selected: Int?
+    let select: (Int) -> Void
+
+    final class Coordinator: NSObject {
+        var select: (Int) -> Void
+        init(_ select: @escaping (Int) -> Void) { self.select = select }
+
+        @objc func changed(_ control: NSSegmentedControl) {
+            let index = control.selectedSegment
+            if index >= 0 && control.isEnabled(forSegment: index) { select(index) }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(select) }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let view = NSSegmentedControl(labels: labels, trackingMode: .selectOne,
+                                      target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        view.segmentDistribution = .fillEqually
+        view.segmentStyle = .rounded
+        view.font = .systemFont(ofSize: 12.5, weight: .medium)
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateNSView(_ view: NSSegmentedControl, context: Context) {
+        context.coordinator.select = select
+        view.setAccessibilityLabel(title)
+        if view.segmentCount != labels.count { view.segmentCount = labels.count }
+        for i in labels.indices {
+            view.setLabel(labels[i], forSegment: i)
+            view.setEnabled(reasons[i] == nil, forSegment: i)
+            view.setToolTip(reasons[i] ?? labels[i], forSegment: i)
+        }
+        view.selectedSegment = selected.flatMap { reasons[$0] == nil ? $0 : nil } ?? -1
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? nsView.intrinsicContentSize.width,
+               height: max(26, nsView.intrinsicContentSize.height))
+    }
+}
+
+private struct AppleTranslationDownloadModifier: ViewModifier {
+    @ObservedObject var trUI: PopoverTranslationUIState
+    @ObservedObject var appState: AppState
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.translationTask(trUI.translationConfig as? TranslationSession.Configuration) { session in
+                do {
+                    try await session.prepareTranslation()
+                    await MainActor.run {
+                        appState.statusBanner = nil
+                        appState.refreshAppleTranslationStatus()
+                        trUI.translationConfig = nil
+                    }
+                } catch {
+                    await MainActor.run {
+                        appState.statusBanner = "系统翻译包下载未完成: \(error.localizedDescription)"
+                        trUI.translationConfig = nil
+                    }
+                }
+            }
+        } else {
+            content
+        }
     }
 }
