@@ -15,6 +15,8 @@ macos/app/.build/
 macos/app/.swiftpm/
 macos/build/
 *.app/
+*.dmg
+*.dmg.sha256.txt
 
 # Windows build & packaging artifacts
 build/
