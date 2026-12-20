@@ -1,12 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// Container view that keeps an `.activeAlways` tracking area so hover cursors
-/// update even when the floating panel is non-key and the app is inactive.
-private final class OverlayTrackingContainerView: NSView {
+/// Top-most pass-through overlay view that owns an `.activeAlways` tracking area
+/// so cursor updates win over `NSHostingView` even when the panel is non-key / inactive.
+private final class OverlayCursorTrackingView: NSView {
     var onMouseMoved: ((NSPoint) -> Void)?
     var onMouseExited: (() -> Void)?
     private var trackingArea: NSTrackingArea?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -15,7 +19,7 @@ private final class OverlayTrackingContainerView: NSView {
         }
         let area = NSTrackingArea(
             rect: .zero,
-            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -23,20 +27,29 @@ private final class OverlayTrackingContainerView: NSView {
         trackingArea = area
     }
 
-    override func mouseMoved(with event: NSEvent) {
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
         onMouseMoved?(event.locationInWindow)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
+        onMouseMoved?(event.locationInWindow)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        onMouseMoved?(event.locationInWindow)
     }
 
     override func mouseExited(with event: NSEvent) {
-        onMouseExited?()
         super.mouseExited(with: event)
+        onMouseExited?()
     }
 }
 
 /// Non-activating, full-screen-auxiliary floating NSPanel with true mouse pass-through,
 /// plus reliable `trackEvents`-based drag-to-move and 8-direction horizontal/vertical resizing
-/// when interactive (works even when borderless, non-key, and the app is inactive).
+/// with native macOS 15+ `NSCursor.frameResize` cursors.
 final class SubtitleFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -53,6 +66,7 @@ final class SubtitleFloatingPanel: NSPanel {
 
     private let edgeHitThickness: CGFloat = 14
     private let cornerGripSize: CGFloat = 26
+    private var isTrackingGesture = false
 
     init(contentRect: NSRect) {
         super.init(
@@ -72,12 +86,20 @@ final class SubtitleFloatingPanel: NSPanel {
     }
 
     func handleHover(at windowPoint: NSPoint) {
-        guard !ignoresMouseEvents else { return }
+        guard !ignoresMouseEvents, !isTrackingGesture else { return }
         let edges = hitEdges(at: windowPoint)
-        updateCursor(for: edges)
+        if edges.isEmpty,
+           let content = contentView,
+           let hit = content.hitTest(windowPoint),
+           isInteractiveControl(hit) {
+            NSCursor.arrow.set()
+            return
+        }
+        cursor(for: edges).set()
     }
 
     func handleHoverExit() {
+        guard !isTrackingGesture else { return }
         NSCursor.arrow.set()
     }
 
@@ -96,20 +118,32 @@ final class SubtitleFloatingPanel: NSPanel {
         return edges
     }
 
-    private func updateCursor(for edges: ResizeEdges) {
-        if edges.isEmpty {
-            NSCursor.openHand.set()
-            return
+    private func cursor(for edges: ResizeEdges) -> NSCursor {
+        if edges.contains(.top) && edges.contains(.left) {
+            return .frameResize(position: .topLeft, directions: .all)
         }
-        let horiz = edges.contains(.left) || edges.contains(.right)
-        let vert = edges.contains(.top) || edges.contains(.bottom)
-        if horiz && vert {
-            NSCursor.crosshair.set()
-        } else if horiz {
-            NSCursor.resizeLeftRight.set()
-        } else {
-            NSCursor.resizeUpDown.set()
+        if edges.contains(.top) && edges.contains(.right) {
+            return .frameResize(position: .topRight, directions: .all)
         }
+        if edges.contains(.bottom) && edges.contains(.left) {
+            return .frameResize(position: .bottomLeft, directions: .all)
+        }
+        if edges.contains(.bottom) && edges.contains(.right) {
+            return .frameResize(position: .bottomRight, directions: .all)
+        }
+        if edges.contains(.left) {
+            return .frameResize(position: .left, directions: .all)
+        }
+        if edges.contains(.right) {
+            return .frameResize(position: .right, directions: .all)
+        }
+        if edges.contains(.top) {
+            return .frameResize(position: .top, directions: .all)
+        }
+        if edges.contains(.bottom) {
+            return .frameResize(position: .bottom, directions: .all)
+        }
+        return .openHand
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -119,16 +153,15 @@ final class SubtitleFloatingPanel: NSPanel {
         }
 
         switch event.type {
-        case .mouseMoved:
-            handleHover(at: event.locationInWindow)
+        case .mouseMoved, .cursorUpdate:
             super.sendEvent(event)
+            handleHover(at: event.locationInWindow)
 
         case .leftMouseDown:
             let pt = event.locationInWindow
             let edges = hitEdges(at: pt)
             let startMouse = NSEvent.mouseLocation
             if !edges.isEmpty {
-                updateCursor(for: edges)
                 trackResize(edges: edges, startMouse: startMouse, startFrame: frame)
                 return
             }
@@ -139,7 +172,6 @@ final class SubtitleFloatingPanel: NSPanel {
                 super.sendEvent(event)
                 return
             }
-            NSCursor.closedHand.set()
             trackMove(startMouse: startMouse, startOrigin: frame.origin)
             return
 
@@ -158,6 +190,19 @@ final class SubtitleFloatingPanel: NSPanel {
     }
 
     private func trackMove(startMouse: NSPoint, startOrigin: NSPoint) {
+        isTrackingGesture = true
+        NSCursor.closedHand.push()
+        defer {
+            NSCursor.pop()
+            isTrackingGesture = false
+            let pt = convertPoint(fromScreen: NSEvent.mouseLocation)
+            if NSRect(origin: .zero, size: frame.size).contains(pt) {
+                handleHover(at: pt)
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+
         trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp],
             timeout: NSEvent.foreverDuration,
@@ -167,13 +212,13 @@ final class SubtitleFloatingPanel: NSPanel {
                 stop.pointee = true
                 return
             }
+            NSCursor.closedHand.set()
             let screenMouse = NSEvent.mouseLocation
             let dx = screenMouse.x - startMouse.x
             let dy = screenMouse.y - startMouse.y
             self.setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
 
             if event.type == .leftMouseUp {
-                NSCursor.arrow.set()
                 self.onGeometryChanged?(self.frame)
                 stop.pointee = true
             }
@@ -181,6 +226,20 @@ final class SubtitleFloatingPanel: NSPanel {
     }
 
     private func trackResize(edges: ResizeEdges, startMouse: NSPoint, startFrame: NSRect) {
+        let activeCursor = cursor(for: edges)
+        isTrackingGesture = true
+        activeCursor.push()
+        defer {
+            NSCursor.pop()
+            isTrackingGesture = false
+            let pt = convertPoint(fromScreen: NSEvent.mouseLocation)
+            if NSRect(origin: .zero, size: frame.size).contains(pt) {
+                handleHover(at: pt)
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+
         trackEvents(
             matching: [.leftMouseDragged, .leftMouseUp],
             timeout: NSEvent.foreverDuration,
@@ -190,6 +249,7 @@ final class SubtitleFloatingPanel: NSPanel {
                 stop.pointee = true
                 return
             }
+            activeCursor.set()
             let screenMouse = NSEvent.mouseLocation
             let dx = screenMouse.x - startMouse.x
             let dy = screenMouse.y - startMouse.y
@@ -215,7 +275,6 @@ final class SubtitleFloatingPanel: NSPanel {
             self.setFrame(next, display: true)
 
             if event.type == .leftMouseUp {
-                NSCursor.arrow.set()
                 self.onGeometryChanged?(self.frame)
                 stop.pointee = true
             }
@@ -317,14 +376,8 @@ final class SubtitlePanelController {
             }
         }
 
-        let container = OverlayTrackingContainerView(frame: NSRect(origin: .zero, size: initial.size))
+        let container = NSView(frame: NSRect(origin: .zero, size: initial.size))
         container.autoresizingMask = [.width, .height]
-        container.onMouseMoved = { [weak p] pt in
-            p?.handleHover(at: pt)
-        }
-        container.onMouseExited = { [weak p] in
-            p?.handleHoverExit()
-        }
 
         let root = SubtitleOverlayRootView(appState: appState)
         let hosting = NSHostingView(rootView: root)
@@ -332,6 +385,16 @@ final class SubtitlePanelController {
         hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
+
+        let tracker = OverlayCursorTrackingView(frame: container.bounds)
+        tracker.autoresizingMask = [.width, .height]
+        tracker.onMouseMoved = { [weak p] pt in
+            p?.handleHover(at: pt)
+        }
+        tracker.onMouseExited = { [weak p] in
+            p?.handleHoverExit()
+        }
+        container.addSubview(tracker)
 
         p.contentView = container
         self.panel = p
