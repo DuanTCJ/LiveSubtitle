@@ -88,5 +88,6 @@ struct CaptionOverlayView: View {
                     .padding(10)
             }
         }
+        .background(appState.overlayInteractive ? Color.white.opacity(0.002) : Color.clear)
     }
 }

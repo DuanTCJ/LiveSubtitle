@@ -933,7 +933,7 @@ final class AppState: ObservableObject {
     func showOverlayPreview() {
         cancelOverlayAutoHide()
         overlayVisible = true
-        panelController?.show()
+        panelController?.show(activateIfInteractive: true)
     }
 
     func hideOverlay() {
