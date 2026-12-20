@@ -116,8 +116,12 @@ if [[ "$BUNDLE_PYTHON" == "1" ]]; then
     if [[ -f "$license" ]]; then cp "$license" "$BUNDLED/runtime/"; fi
   done
 else
-  echo "[build_app] Lightweight mode: using system Python 3.12 (pass --bundle-python to embed runtime)."
-  printf '%s\n' "$MACOS_DIR/backend" > "$RESOURCES_DIR/backend_dir.txt"
+  echo "[build_app] Lightweight mode: bundling backend scripts only (using system-wide Python 3.12)."
+  mkdir -p "$RESOURCES_DIR/backend/engines" "$RESOURCES_DIR/scripts"
+  cp "$MACOS_DIR/backend/"*.py "$RESOURCES_DIR/backend/"
+  cp "$MACOS_DIR/backend/engines/"*.py "$RESOURCES_DIR/backend/engines/"
+  cp "$MACOS_DIR/scripts/setup_python.sh" "$RESOURCES_DIR/scripts/setup_python.sh"
+  chmod +x "$RESOURCES_DIR/scripts/setup_python.sh"
 fi
 
 echo "[build_app] Signing bundle..."

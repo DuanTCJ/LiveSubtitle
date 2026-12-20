@@ -348,6 +348,10 @@ final class AppState: ObservableObject {
                 return parent
             }
         }
+        if let resURL = Bundle.main.resourceURL,
+           fm.fileExists(atPath: resURL.appendingPathComponent("scripts/setup_python.sh").path) {
+            return resURL
+        }
         var probe = Bundle.main.bundleURL.deletingLastPathComponent()
         for _ in 0..<6 {
             if fm.fileExists(atPath: probe.appendingPathComponent("scripts/setup_python.sh").path) {

@@ -37,30 +37,16 @@ jobs:
           xcrun --show-sdk-version
           swift --version
 
-      - name: Install uv
+      - name: Install uv (for dmgbuild)
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: false
 
-      - name: Prepare Python 3.12 virtualenv for bundled backend
-        working-directory: macos/backend
-        run: |
-          uv python install 3.12
-          uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python \
-            "websockets>=13.0" \
-            "numpy>=1.26.0" \
-            "mlx>=0.20.0" \
-            "mlx-whisper>=0.4.0" \
-            "python-docx>=1.1.0" \
-            "huggingface-hub>=0.24.0"
-          .venv/bin/python -c "import platform, mlx.core as mx, mlx_whisper, websockets, docx; print('Python', platform.python_version(), mx.__version__)"
-
-      - name: Build LiveSubtitle.app (minos 15.0, arm64, bundled Python 3.12)
+      - name: Build lightweight LiveSubtitle.app (minos 15.0, arm64, system-wide Python 3.12)
         working-directory: macos
         run: |
           chmod +x scripts/build_app.sh
-          ./scripts/build_app.sh --bundle-python --no-install
+          ./scripts/build_app.sh --no-install
 
       - name: Verify binary architecture and macOS 15.0 deployment target
         run: |
