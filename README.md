@@ -224,3 +224,7 @@ LiveSubtitle/
 感谢原「实时字幕」程序以及 Windows / macOS 社区适配的贡献者，也感谢这些开源项目与生态：whisper.cpp、Whisper、MLX / mlx-whisper、sherpa-onnx、PySide6/Qt、PyAudioWPatch、python-docx、Apple Speech & Translation。Windows 版第三方许可与来源见 [第三方许可与来源](<win/src/release_docs/第三方许可与来源.txt>)。
 
 本项目是非官方社区适配，与原始程序的作者不构成隶属关系；原程序及依赖的版权归各自作者。
+
+## 📄 开源协议
+
+本项目采用 **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**（源自 [the-shop/mitnc](https://github.com/the-shop/mitnc)）：除 Anthropic, PBC 及其关联方外，任何个人与实体均可在 MIT 条件下自由使用、修改与分发。
