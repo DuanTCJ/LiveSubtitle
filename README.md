@@ -120,10 +120,10 @@ macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 
 
 #### 方式一：直接下载 Release DMG 安装包（推荐）
 
-1. 从 [Releases](https://github.com/DuanTCJ/LiveSubtitle/releases/latest) 下载 `LiveSubtitle-macOS-arm64.dmg`（支持 Apple Silicon，macOS 15.0+ / macOS 26+，已内嵌独立 Python 3.12 运行时与 MLX 依赖）。
+1. 从 [Releases](https://github.com/DuanTCJ/LiveSubtitle/releases/latest) 下载轻量安装包 `LiveSubtitle-macOS-arm64.dmg`（支持 Apple Silicon，macOS 15.0+ / macOS 26+，不冗余捆绑 Python，复用系统级 Python 3.12）。
 2. 双击打开 DMG，在安装界面将 `LiveSubtitle.app` 拖入右侧 `Applications` 文件夹即可安装。
 3. 由于当前无 Apple Developer 开发者证书签名，首次打开如遇门禁提示，可在终端执行一次 `xattr -dr com.apple.quarantine /Applications/LiveSubtitle.app`，或在「系统设置 → 隐私与安全性」点击「仍要打开」。
-4. macOS 26+ 默认可直接用 Apple Speech 零下载启动；macOS 15.x 或需 MLX Whisper 精校时，可在应用内「模型与引擎」下载 `whisper-large-v3-turbo-8bit` 模型。
+4. 首次使用可在应用内「管理与设置」一键检测/安装系统级 Python 3.12 及 MLX 依赖；macOS 26+ 默认可直接使用 Apple 本地听写零模型下载启动，macOS 15.x 或需 Whisper MLX 精校时可在应用内下载 `whisper-large-v3-turbo-8bit` 模型。
 
 #### 方式二：从源码本地构建
 
@@ -162,7 +162,7 @@ open ./build/LiveSubtitle.app
 | **悬浮窗与外观** | 短字幕条 / 长文面板、字号、透明度、鼠标穿透、悬浮窗预览 | 底部短字幕条 / 右侧长文面板、字号、透明度、默认鼠标穿透、双语排版、8 方向缩放与停录 5 秒自动隐藏 |
 | **历史 / 术语 / 导出** | 历史记录、术语词典纠错、Word 导出、文本日志、分页日志窗口 | 历史记录、术语表纠错、Word 导出、实时带时间戳文本日志、独立错误日志 |
 | **全局热键** | `Ctrl + Alt + Shift + S/O/P/L/M/Q/X`（含预览 `P`、退出 `X`） | `Cmd + Option + Shift + S/L/T/M/Q/O`（含翻译 `T`，无 `P/X`） |
-| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | GitHub Releases 提供 `LiveSubtitle-macOS-arm64.dmg`（拖入 Applications 安装，内嵌 Python 3.12 运行时），亦支持本地脚本打包 |
+| **分发与安装** | 绿色便携压缩包（约 86 MiB），首次启动弹窗自动下载模型（支持 SHA-256 与断点续传） | GitHub Releases 提供轻量 `LiveSubtitle-macOS-arm64.dmg`（拖入 Applications 安装，复用系统级 Python 3.12，应用内一键配置依赖） |
 | **数据目录** | 程序同目录 `models/` 等本地目录（删文件夹即卸载） | `~/Library/Application Support/LiveSubtitle/`（含配置、模型、历史、日志、导出） |
 
 ---
