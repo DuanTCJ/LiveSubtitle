@@ -120,7 +120,7 @@ macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 
 
 #### 方式一：直接下载 Release DMG 安装包（推荐）
 
-1. 从 [Releases](https://github.com/DuanTCJ/LiveSubtitle/releases/latest) 下载轻量安装包 `LiveSubtitle-macOS-arm64.dmg`（支持 Apple Silicon，macOS 15.0+ / macOS 26+，不冗余捆绑 Python，复用系统级 Python 3.12）。
+1. 从 [Releases](https://github.com/DuanTCJ/LiveSubtitle/releases/latest) 下载 `LiveSubtitle-macOS-arm64.dmg`（约 3.7 MiB，支持 Apple Silicon，macOS 15.0+ / macOS 26+）。
 2. 双击打开 DMG，在安装界面将 `LiveSubtitle.app` 拖入右侧 `Applications` 文件夹即可安装。
 3. 由于当前无 Apple Developer 开发者证书签名，首次打开如遇门禁提示，可在终端执行一次 `xattr -dr com.apple.quarantine /Applications/LiveSubtitle.app`，或在「系统设置 → 隐私与安全性」点击「仍要打开」。
 4. 首次使用可在应用内「管理与设置」一键检测/安装系统级 Python 3.12 及 MLX 依赖；macOS 26+ 默认可直接使用 Apple 本地听写零模型下载启动，macOS 15.x 或需 Whisper MLX 精校时可在应用内下载 `whisper-large-v3-turbo-8bit` 模型。
