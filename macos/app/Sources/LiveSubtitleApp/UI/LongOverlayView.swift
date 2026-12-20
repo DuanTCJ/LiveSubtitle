@@ -110,8 +110,6 @@ struct LongOverlayView: View {
                     .padding(10)
             }
         }
-        .padding(4)
-        .background(appState.overlayInteractive ? Color.white.opacity(0.002) : Color.clear)
     }
 
     @ViewBuilder

@@ -1,11 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Top-most pass-through overlay view that owns an `.activeAlways` tracking area
-/// so cursor updates win over `NSHostingView` even when the panel is non-key / inactive.
-private final class OverlayCursorTrackingView: NSView {
-    var onMouseMoved: ((NSPoint) -> Void)?
-    var onMouseExited: (() -> Void)?
+/// Lightweight pass-through view that only tracks pointer enter/exit for the
+/// post-stop 5s auto-hide timer without interfering with WindowServer cursors.
+private final class OverlayPointerTrackingView: NSView {
+    var onPointerChanged: ((Bool) -> Void)?
     private var trackingArea: NSTrackingArea?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -19,7 +18,7 @@ private final class OverlayCursorTrackingView: NSView {
         }
         let area = NSTrackingArea(
             rect: .zero,
-            options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -29,279 +28,63 @@ private final class OverlayCursorTrackingView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        onMouseMoved?(event.locationInWindow)
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
-        onMouseMoved?(event.locationInWindow)
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        onMouseMoved?(event.locationInWindow)
+        onPointerChanged?(true)
     }
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        onMouseExited?()
+        onPointerChanged?(false)
     }
 }
 
-/// Non-activating, full-screen-auxiliary floating NSPanel with true mouse pass-through,
-/// plus reliable `trackEvents`-based drag-to-move and 8-direction horizontal/vertical resizing
-/// with native macOS 15+ `NSCursor.frameResize` cursors.
+/// Non-activating, full-screen-auxiliary floating NSPanel with true mouse pass-through.
+/// Uses `.titled + .fullSizeContentView + .resizable + .nonactivatingPanel` (with titlebar
+/// hidden and transparent) so macOS WindowServer natively provides 8-direction resize cursors
+/// and smooth resizing even when this `.accessory` app is inactive.
 final class SubtitleFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    var onGeometryChanged: ((NSRect) -> Void)?
-    var onUserActivity: (() -> Void)?
-    private(set) var isPointerInside = false
-    var isUserInteracting: Bool { isPointerInside || isTrackingGesture }
-
-    private struct ResizeEdges: OptionSet {
-        let rawValue: Int
-        static let left = ResizeEdges(rawValue: 1 << 0)
-        static let right = ResizeEdges(rawValue: 1 << 1)
-        static let top = ResizeEdges(rawValue: 1 << 2)
-        static let bottom = ResizeEdges(rawValue: 1 << 3)
-    }
-
-    private let edgeHitThickness: CGFloat = 14
-    private let cornerGripSize: CGFloat = 26
-    private var isTrackingGesture = false
-
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel, .resizable],
+            styleMask: [.titled, .fullSizeContentView, .resizable, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        standardWindowButton(.closeButton)?.isHidden = true
+        standardWindowButton(.miniaturizeButton)?.isHidden = true
+        standardWindowButton(.zoomButton)?.isHidden = true
+
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
-        isMovableByWindowBackground = false
+        isMovableByWindowBackground = true
         hidesOnDeactivate = false
-        acceptsMouseMovedEvents = true
-    }
-
-    func handleHover(at windowPoint: NSPoint) {
-        isPointerInside = true
-        onUserActivity?()
-        guard !ignoresMouseEvents, !isTrackingGesture else { return }
-        let edges = hitEdges(at: windowPoint)
-        if edges.isEmpty,
-           let content = contentView,
-           let hit = content.hitTest(windowPoint),
-           isInteractiveControl(hit) {
-            NSCursor.arrow.set()
-            return
-        }
-        cursor(for: edges).set()
-    }
-
-    func handleHoverExit() {
-        isPointerInside = false
-        onUserActivity?()
-        guard !isTrackingGesture else { return }
-        NSCursor.arrow.set()
-    }
-
-    private func hitEdges(at windowPoint: NSPoint) -> ResizeEdges {
-        let b = NSRect(origin: .zero, size: frame.size)
-        var edges: ResizeEdges = []
-
-        // Generous bottom-right corner grip
-        if windowPoint.x >= b.maxX - cornerGripSize && windowPoint.y <= cornerGripSize {
-            return [.right, .bottom]
-        }
-        if windowPoint.x <= edgeHitThickness { edges.insert(.left) }
-        if windowPoint.x >= b.maxX - edgeHitThickness { edges.insert(.right) }
-        if windowPoint.y <= edgeHitThickness { edges.insert(.bottom) }
-        if windowPoint.y >= b.maxY - edgeHitThickness { edges.insert(.top) }
-        return edges
-    }
-
-    private func cursor(for edges: ResizeEdges) -> NSCursor {
-        if edges.contains(.top) && edges.contains(.left) {
-            return .frameResize(position: .topLeft, directions: .all)
-        }
-        if edges.contains(.top) && edges.contains(.right) {
-            return .frameResize(position: .topRight, directions: .all)
-        }
-        if edges.contains(.bottom) && edges.contains(.left) {
-            return .frameResize(position: .bottomLeft, directions: .all)
-        }
-        if edges.contains(.bottom) && edges.contains(.right) {
-            return .frameResize(position: .bottomRight, directions: .all)
-        }
-        if edges.contains(.left) {
-            return .frameResize(position: .left, directions: .all)
-        }
-        if edges.contains(.right) {
-            return .frameResize(position: .right, directions: .all)
-        }
-        if edges.contains(.top) {
-            return .frameResize(position: .top, directions: .all)
-        }
-        if edges.contains(.bottom) {
-            return .frameResize(position: .bottom, directions: .all)
-        }
-        return .openHand
-    }
-
-    override func sendEvent(_ event: NSEvent) {
-        guard !ignoresMouseEvents else {
-            super.sendEvent(event)
-            return
-        }
-
-        switch event.type {
-        case .mouseMoved, .cursorUpdate:
-            super.sendEvent(event)
-            handleHover(at: event.locationInWindow)
-
-        case .leftMouseDown:
-            let pt = event.locationInWindow
-            let edges = hitEdges(at: pt)
-            let startMouse = NSEvent.mouseLocation
-            if !edges.isEmpty {
-                trackResize(edges: edges, startMouse: startMouse, startFrame: frame)
-                return
-            }
-            // Let interactive buttons in LongOverlayView handle clicks normally
-            if let content = contentView,
-               let hit = content.hitTest(pt),
-               isInteractiveControl(hit) {
-                super.sendEvent(event)
-                return
-            }
-            trackMove(startMouse: startMouse, startOrigin: frame.origin)
-            return
-
-        default:
-            super.sendEvent(event)
-        }
-    }
-
-    private func isInteractiveControl(_ view: NSView) -> Bool {
-        var cur: NSView? = view
-        while let v = cur {
-            if v is NSControl { return true }
-            cur = v.superview
-        }
-        return false
-    }
-
-    private func trackMove(startMouse: NSPoint, startOrigin: NSPoint) {
-        isTrackingGesture = true
-        NSCursor.closedHand.push()
-        defer {
-            NSCursor.pop()
-            isTrackingGesture = false
-            let pt = convertPoint(fromScreen: NSEvent.mouseLocation)
-            if NSRect(origin: .zero, size: frame.size).contains(pt) {
-                handleHover(at: pt)
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
-
-        trackEvents(
-            matching: [.leftMouseDragged, .leftMouseUp],
-            timeout: NSEvent.foreverDuration,
-            mode: .eventTracking
-        ) { [weak self] event, stop in
-            guard let self, let event else {
-                stop.pointee = true
-                return
-            }
-            NSCursor.closedHand.set()
-            let screenMouse = NSEvent.mouseLocation
-            let dx = screenMouse.x - startMouse.x
-            let dy = screenMouse.y - startMouse.y
-            self.setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
-
-            if event.type == .leftMouseUp {
-                self.onGeometryChanged?(self.frame)
-                stop.pointee = true
-            }
-        }
-    }
-
-    private func trackResize(edges: ResizeEdges, startMouse: NSPoint, startFrame: NSRect) {
-        let activeCursor = cursor(for: edges)
-        isTrackingGesture = true
-        activeCursor.push()
-        defer {
-            NSCursor.pop()
-            isTrackingGesture = false
-            let pt = convertPoint(fromScreen: NSEvent.mouseLocation)
-            if NSRect(origin: .zero, size: frame.size).contains(pt) {
-                handleHover(at: pt)
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
-
-        trackEvents(
-            matching: [.leftMouseDragged, .leftMouseUp],
-            timeout: NSEvent.foreverDuration,
-            mode: .eventTracking
-        ) { [weak self] event, stop in
-            guard let self, let event else {
-                stop.pointee = true
-                return
-            }
-            activeCursor.set()
-            let screenMouse = NSEvent.mouseLocation
-            let dx = screenMouse.x - startMouse.x
-            let dy = screenMouse.y - startMouse.y
-            var next = startFrame
-
-            if edges.contains(.right) {
-                next.size.width = self.clamp(startFrame.width + dx, min: self.minSize.width, max: self.maxSize.width)
-            }
-            if edges.contains(.left) {
-                let newW = self.clamp(startFrame.width - dx, min: self.minSize.width, max: self.maxSize.width)
-                next.origin.x = startFrame.maxX - newW
-                next.size.width = newW
-            }
-            if edges.contains(.top) {
-                next.size.height = self.clamp(startFrame.height + dy, min: self.minSize.height, max: self.maxSize.height)
-            }
-            if edges.contains(.bottom) {
-                let newH = self.clamp(startFrame.height - dy, min: self.minSize.height, max: self.maxSize.height)
-                next.origin.y = startFrame.maxY - newH
-                next.size.height = newH
-            }
-
-            self.setFrame(next, display: true)
-
-            if event.type == .leftMouseUp {
-                self.onGeometryChanged?(self.frame)
-                stop.pointee = true
-            }
-        }
-    }
-
-    private func clamp(_ value: CGFloat, min minVal: CGFloat, max maxVal: CGFloat) -> CGFloat {
-        let upper = maxVal > minVal ? maxVal : .greatestFiniteMagnitude
-        return Swift.min(Swift.max(value, minVal), upper)
     }
 }
 
 @MainActor
-final class SubtitlePanelController {
+final class SubtitlePanelController: NSObject, NSWindowDelegate {
     private unowned let appState: AppState
     private var panel: SubtitleFloatingPanel?
     private var hostingView: NSHostingView<SubtitleOverlayRootView>?
+    private var isApplyingLayout = false
+    private var isPointerInside = false
+    private var isLiveResizing = false
+    private var saveGeometryTask: Task<Void, Never>?
+
+    var isUserInteracting: Bool {
+        isPointerInside || isLiveResizing
+    }
 
     init(appState: AppState) {
         self.appState = appState
+        super.init()
     }
 
     func show() {
@@ -311,18 +94,18 @@ final class SubtitlePanelController {
         panel?.orderFrontRegardless()
     }
 
-    var isUserInteracting: Bool {
-        panel?.isUserInteracting ?? false
-    }
-
     func hide() {
+        isPointerInside = false
+        isLiveResizing = false
+        saveGeometryTask?.cancel()
         panel?.orderOut(nil)
     }
 
     func updatePassthru(_ enabled: Bool) {
         panel?.ignoresMouseEvents = enabled
+        panel?.isMovableByWindowBackground = !enabled
         if enabled {
-            NSCursor.arrow.set()
+            isPointerInside = false
         }
     }
 
@@ -366,7 +149,42 @@ final class SubtitlePanelController {
             }
         }
 
+        isApplyingLayout = true
         panel.setFrame(targetRect, display: true, animate: true)
+        isApplyingLayout = false
+    }
+
+    // MARK: - NSWindowDelegate
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        isLiveResizing = true
+        appState.noteOverlayActivity()
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        isLiveResizing = false
+        guard !isApplyingLayout, let panel else { return }
+        saveGeometryTask?.cancel()
+        appState.updateOverlayCustomFrame(panel.frame)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard !isApplyingLayout, let panel else { return }
+        scheduleSaveGeometry(panel.frame)
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard !isApplyingLayout, let panel else { return }
+        scheduleSaveGeometry(panel.frame)
+    }
+
+    private func scheduleSaveGeometry(_ rect: NSRect) {
+        appState.noteOverlayActivity()
+        saveGeometryTask?.cancel()
+        saveGeometryTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            self?.appState.updateOverlayCustomFrame(rect)
+        }
     }
 
     private func clampToScreen(_ rect: NSRect, bounds: NSRect) -> NSRect {
@@ -381,16 +199,7 @@ final class SubtitlePanelController {
         if panel != nil { return }
         let initial = NSRect(x: 300, y: 80, width: 640, height: 100)
         let p = SubtitleFloatingPanel(contentRect: initial)
-        p.onGeometryChanged = { [weak appState] newFrame in
-            Task { @MainActor in
-                appState?.updateOverlayCustomFrame(newFrame)
-            }
-        }
-        p.onUserActivity = { [weak appState] in
-            Task { @MainActor in
-                appState?.noteOverlayActivity()
-            }
-        }
+        p.delegate = self
 
         let container = NSView(frame: NSRect(origin: .zero, size: initial.size))
         container.autoresizingMask = [.width, .height]
@@ -398,17 +207,18 @@ final class SubtitlePanelController {
         let root = SubtitleOverlayRootView(appState: appState)
         let hosting = NSHostingView(rootView: root)
         hosting.sizingOptions = []
+        hosting.safeAreaRegions = []
         hosting.frame = container.bounds
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
 
-        let tracker = OverlayCursorTrackingView(frame: container.bounds)
+        let tracker = OverlayPointerTrackingView(frame: container.bounds)
         tracker.autoresizingMask = [.width, .height]
-        tracker.onMouseMoved = { [weak p] pt in
-            p?.handleHover(at: pt)
-        }
-        tracker.onMouseExited = { [weak p] in
-            p?.handleHoverExit()
+        tracker.onPointerChanged = { [weak self] inside in
+            Task { @MainActor in
+                self?.isPointerInside = inside
+                self?.appState.noteOverlayActivity()
+            }
         }
         container.addSubview(tracker)
 
@@ -431,5 +241,6 @@ struct SubtitleOverlayRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
     }
 }
