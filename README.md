@@ -7,7 +7,9 @@
 - **Windows 版（`win/`）**：支持 AMD、NVIDIA 等 Vulkan 显卡，**不需要 CUDA**；开箱轻量包首次启动自动下载模型，装好后完全离线使用。
 - **macOS 版（`macos/`）**：面向 Apple Silicon（**macOS 15.0 及以上**）的原生 SwiftUI 应用，自动适配 macOS 15.x 与 macOS 26+；基于系统原生 Core Audio 捕获系统音，支持 Apple Speech 端侧识别（macOS 26+）、MLX GPU 精校（macOS 15+ 通用）与 Apple 系统离线翻译。
 
-![快捷控制面板](<win/src/release_docs/界面预览/快捷控制面板.png>)
+| Windows 快捷控制面板 | macOS 菜单栏控制面板（Liquid Glass） |
+|---|---|
+| ![Windows 快捷控制面板](<win/src/release_docs/界面预览/快捷控制面板.png>) | ![macOS 菜单栏控制面板](<macos/docs/preview_popover.jpg>) |
 
 ---
 
@@ -75,11 +77,11 @@ macOS 版独立存放在 [`macos/`](macos/) 目录，面向 **Apple Silicon（M 
 ### 主要特性
 
 - **原生系统音频捕获**：基于 macOS 原生 Core Audio Process Tap 直接捕获系统播放音频，首次点击「开始」授予系统录音权限即可使用。
-- **双引擎离线识别（按系统版本自动适配）**：
-  - **Apple Speech（macOS 26+ 默认）**：基于 `SpeechAnalyzer` / `SpeechTranscriber`，调用 Apple 神经网络引擎端侧流式识别，**零额外模型下载**、低占用。
-  - **MLX Whisper（macOS 15+ 默认 / macOS 26+ 可选）**：`mlx-community/whisper-large-v3-turbo-8bit`（约 865 MB），利用 Apple Silicon 统一内存与 GPU 加速，支持自动检测语种与多语种高精度识别；也支持切换 fp16 原版。
-- **外语实时离线翻译**：内置 Apple 原生 `Translation` 框架，通过系统离线语言包将外语字幕实时翻译为中文，支持双语上下对照布局，按 `Cmd + Option + Shift + T` 一键开关（macOS 15.x 与 26+ 均可用）。
-- **原生菜单栏 + 自适应悬浮字幕**：顶部菜单栏 `NSPopover` 快捷控制，默认显示 Dock 图标并支持一键切换隐藏/保留；提供浅色/深色自适应 AppIcon、底部短字幕条 / 右侧长文面板切换、默认鼠标穿透、原生 8 方向边缘缩放与稳定拖拽、以及停止录制 5 秒无活动后自动隐藏悬浮窗。
+- **双引擎离线识别（本地听写 + MLX GPU，按系统版本自动适配）**：
+  - **本地听写（macOS 听写 API，macOS 26+ 默认）**：基于系统原生 `SpeechAnalyzer` / `SpeechTranscriber`，调用 Apple 神经网络引擎本地离线听写（支持中 / 日 / 英），**零额外模型下载**、低占用。
+  - **Whisper MLX（macOS 15+ 默认 / macOS 26+ 可选）**：`mlx-community/whisper-large-v3-turbo-8bit`（约 865 MB），利用 Apple Silicon 统一内存与 GPU 加速，支持自动检测语种与多语种高精度识别；其它语种可一键切换，也支持 fp16 原版。
+- **外语实时离线翻译**：内置 Apple 原生 `Translation` 框架，通过系统离线语言包将外语字幕实时翻译为中文，支持双语（译上 / 原上）与仅译文样式，按 `Cmd + Option + Shift + T` 一键开关（macOS 15.x 与 26+ 均可用）。
+- **自动深色 / 浅色图标 & 原生自适应界面**：内置浅色 / 深色自适应 AppIcon（随 macOS 外观自动切换，支持 macOS 26+ Liquid Glass / Tinted 图标与 Launchpad 安装）；顶部菜单栏 `NSPopover` 快捷控制，默认显示 Dock 图标并支持一键切换保留/隐藏；底部短字幕条 / 右侧长文面板切换、默认鼠标穿透、原生 8 方向边缘缩放与稳定拖拽、以及停止录制 5 秒无活动后自动隐藏悬浮窗。
 - **完整记录与导出**：自动保存历史记录、支持术语表纠错、实时带时间戳文本日志、错误日志定位以及一键导出 Word（`.docx`）。
 
 ### macOS 15.x 与 macOS 26+ 功能差异
