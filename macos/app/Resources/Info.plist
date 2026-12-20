@@ -27,9 +27,9 @@
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
+    <string>15.0</string>
     <key>LSUIElement</key>
-    <true/>
+    <false/>
     <key>NSAudioCaptureUsageDescription</key>
     <string>实时字幕需要捕获系统播放的音频，用于本机离线语音识别，不会上传任何数据。</string>
     <key>NSSpeechRecognitionUsageDescription</key>

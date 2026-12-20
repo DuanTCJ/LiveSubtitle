@@ -133,10 +133,9 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        NSApp.setActivationPolicy(.accessory)
-
         let state = AppState()
         self.appState = state
+        state.applyActivationPolicy()
         let bar = StatusBarController(appState: state)
         self.statusBar = bar
 
@@ -160,7 +159,11 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.alertStyle = .informational
             alert.messageText = "欢迎使用实时字幕"
-            alert.informativeText = "默认内置 macOS听写API 与离线翻译，开箱即用。\n\n如需更高精度及多语种转写，需要从 HuggingFace 下载 Whisper MLX 模型并安装 Apple MLX 框架，可随时前往「管理与设置 → 扩展与依赖」进行安装。"
+            if AppState.supportsAppleSpeech {
+                alert.informativeText = "默认内置 macOS听写API 与离线翻译，开箱即用。\n\n如需更高精度及多语种转写，需要从 HuggingFace 下载 Whisper MLX 模型并安装 Apple MLX 框架，可随时前往「管理与设置 → 扩展与依赖」进行安装。"
+            } else {
+                alert.informativeText = "当前为 macOS 15 系统，已内置 Apple 离线翻译；实时语音识别需使用 Whisper MLX。\n\n请先前往「管理与设置 → 扩展与依赖」一键安装 Python 3.12 + MLX 框架并下载 Whisper MLX 模型。"
+            }
             alert.addButton(withTitle: "前往安装")
             alert.addButton(withTitle: "知道了")
             let response = alert.runModal()
@@ -168,6 +171,13 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
                 appState.openManagerWindow()
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            appState?.openManagerWindow()
+        }
+        return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

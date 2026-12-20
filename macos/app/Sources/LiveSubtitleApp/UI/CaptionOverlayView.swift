@@ -81,13 +81,13 @@ struct CaptionOverlayView: View {
         )
         .liquidGlassCard(cornerRadius: 20)
         .overlay(alignment: .bottomTrailing) {
-            if !appState.passthru {
+            if appState.overlayInteractive {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.45))
+                    .foregroundColor(.white.opacity(0.55))
                     .padding(10)
             }
         }
-        .padding(4)
+        .background(appState.overlayInteractive ? Color.white.opacity(0.002) : Color.clear)
     }
 }

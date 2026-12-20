@@ -680,7 +680,9 @@ struct HistoryGlossarySheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("扩展与依赖")
                         .font(.system(size: 18, weight: .semibold))
-                    Text("macOS听写API 与离线翻译开箱即用；使用 Whisper MLX、历史存储与 Word 导出需安装下方依赖。")
+                    Text(AppState.supportsAppleSpeech
+                         ? "macOS听写API 与离线翻译开箱即用；使用 Whisper MLX、历史存储与 Word 导出需安装下方依赖。"
+                         : "当前为 macOS 15 系统，使用 Whisper MLX 语音识别、历史存储与 Word 导出需安装下方依赖。")
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                 }

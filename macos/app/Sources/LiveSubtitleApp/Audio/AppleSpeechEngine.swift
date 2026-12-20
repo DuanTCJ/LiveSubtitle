@@ -5,6 +5,7 @@ import Speech
 
 /// Native macOS 26+ on-device Apple Neural Engine streaming transcriber (SpeechAnalyzer + SpeechTranscriber).
 /// Replaces the 2.3 GB Parakeet model with zero local weight downloads and minimal CPU/GPU usage.
+@available(macOS 26.0, *)
 final class AppleSpeechEngine {
     typealias PartialHandler = @Sendable (_ idx: Int, _ t: Double, _ text: String) -> Void
     typealias FinalHandler = @Sendable (_ idx: Int, _ t: Double, _ text: String) -> Void

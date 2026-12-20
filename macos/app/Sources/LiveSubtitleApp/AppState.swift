@@ -202,6 +202,7 @@ struct AppConfig: Codable {
     struct Appearance: Codable {
         var mode: String = "caption"
         var passthru: Bool = true
+        var show_dock_icon: Bool? = true
         var bilingual_layout: String? = "translation_top"
         var caption: CaptionAppearance = CaptionAppearance()
         var long: LongAppearance = LongAppearance()
@@ -276,12 +277,17 @@ final class AppState: ObservableObject {
     @Published var currentLogPath: String?
     @Published var applePackState: AppleTranslationPackState = .unknown
 
+    static var supportsAppleSpeech: Bool {
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+
     let dataDir: URL
     var logsDir: URL { dataDir.appendingPathComponent("logs", isDirectory: true) }
     private let configURL: URL
     private let backend = BackendClient()
     private let appleTranslator = AppleNativeTranslator()
-    private let appleSpeechEngine = AppleSpeechEngine()
+    private let appleSpeechEngineBox: Any?
     private let audioTap = SystemAudioTap()
     private var appleSpeechActive = false
     private var lastNonAutoLanguage: PreferredLanguage = .en
@@ -291,6 +297,8 @@ final class AppState: ObservableObject {
     private var drained = false
     private var quitPending = false
     private var translationTimeout: Task<Void, Never>?
+    private var overlayAutoHideTask: Task<Void, Never>?
+    private let overlayAutoHideDelaySeconds: UInt64 = 5
     private let hotkeyManager = GlobalHotkeyManager()
     private var panelController: SubtitlePanelController?
     private var managerWindowController: HistoryWindowController?
@@ -304,9 +312,16 @@ final class AppState: ObservableObject {
             self.dataDir = appSupport.appendingPathComponent("LiveSubtitle", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        if #available(macOS 26.0, *) {
+            self.appleSpeechEngineBox = AppleSpeechEngine()
+        } else {
+            self.appleSpeechEngineBox = nil
+        }
         self.configURL = dataDir.appendingPathComponent("config.json")
         self.config = Self.loadConfig(from: configURL)
-        if self.config.asr.engine != ASREngine.mlxWhisper.rawValue {
+        if !Self.supportsAppleSpeech {
+            self.config.asr.engine = ASREngine.mlxWhisper.rawValue
+        } else if self.config.asr.engine != ASREngine.mlxWhisper.rawValue {
             self.config.asr.engine = ASREngine.appleSpeech.rawValue
         }
         self.config.translate.provider = "apple"
@@ -482,10 +497,14 @@ final class AppState: ObservableObject {
     }
 
     var engine: ASREngine {
-        get { ASREngine(rawValue: config.asr.engine) ?? .appleSpeech }
+        get {
+            guard Self.supportsAppleSpeech else { return .mlxWhisper }
+            return ASREngine(rawValue: config.asr.engine) ?? .appleSpeech
+        }
         set {
-            config.asr.engine = newValue.rawValue
-            if newValue == .appleSpeech && preferredLanguage == .auto {
+            let effective: ASREngine = (!Self.supportsAppleSpeech && newValue == .appleSpeech) ? .mlxWhisper : newValue
+            config.asr.engine = effective.rawValue
+            if effective == .appleSpeech && preferredLanguage == .auto {
                 config.asr.language = lastNonAutoLanguage.rawValue
             }
             saveAndSyncConfig()
@@ -523,6 +542,9 @@ final class AppState: ObservableObject {
     }
 
     func engineUnavailableReason(_ eng: ASREngine) -> String? {
+        if eng == .appleSpeech && !Self.supportsAppleSpeech {
+            return "需要 macOS 26 及以上系统，当前系统请使用 Whisper MLX"
+        }
         guard let key = eng.modelKey else { return nil }
         return modelUnavailableReason(key)
     }
@@ -572,12 +594,36 @@ final class AppState: ObservableObject {
         }
     }
 
+    var effectivePassthru: Bool {
+        config.appearance.passthru && isRecording
+    }
+
+    var overlayInteractive: Bool {
+        !effectivePassthru
+    }
+
+    var showDockIcon: Bool {
+        get { config.appearance.show_dock_icon ?? true }
+        set {
+            config.appearance.show_dock_icon = newValue
+            saveConfig()
+            applyActivationPolicy()
+        }
+    }
+
+    func applyActivationPolicy() {
+        let policy: NSApplication.ActivationPolicy = showDockIcon ? .regular : .accessory
+        if NSApp.activationPolicy() != policy {
+            NSApp.setActivationPolicy(policy)
+        }
+    }
+
     var passthru: Bool {
         get { config.appearance.passthru }
         set {
             config.appearance.passthru = newValue
             saveConfig()
-            panelController?.updatePassthru(newValue)
+            panelController?.updatePassthru(effectivePassthru)
         }
     }
 
@@ -683,6 +729,7 @@ final class AppState: ObservableObject {
             config.appearance.long.custom_height = rect.size.height
         }
         saveConfig()
+        noteOverlayActivity()
     }
 
     var hasCustomOverlayGeometry: Bool {
@@ -719,20 +766,24 @@ final class AppState: ObservableObject {
             return
         }
         statusBanner = nil
+        cancelOverlayAutoHide()
         segments.removeAll()
         activePartial = nil
 
         let id = UUID().uuidString
-        let useAppleSpeech = (engine == .appleSpeech)
-        let useHybridPreview = (engine == .mlxWhisper && preferredLanguage != .auto)
+        let useAppleSpeech = Self.supportsAppleSpeech && (engine == .appleSpeech)
+        let useHybridPreview = Self.supportsAppleSpeech && (engine == .mlxWhisper && preferredLanguage != .auto)
         let startAppleEngine = useAppleSpeech || useHybridPreview
+        let speechEngineBox = self.appleSpeechEngineBox
         appleSpeechActive = startAppleEngine
 
         do {
             try audioTap.start { [weak self] pcmData, rms in
                 guard let self else { return }
                 if startAppleEngine {
-                    self.appleSpeechEngine.feedPCM(pcmData)
+                    if #available(macOS 26.0, *), let speechEngine = speechEngineBox as? AppleSpeechEngine {
+                        speechEngine.feedPCM(pcmData)
+                    }
                 }
                 if !useAppleSpeech {
                     self.backend.sendPCM(pcmData)
@@ -752,18 +803,19 @@ final class AppState: ObservableObject {
         isRecording = true
         overlayVisible = true
         panelController?.show()
+        panelController?.updatePassthru(effectivePassthru)
         backend.sendJSON([
             "cmd": "start", "session_id": id,
             "engine": config.asr.engine,
             "translate": config.translate.enabled
         ])
 
-        if startAppleEngine {
+        if startAppleEngine, #available(macOS 26.0, *), let speechEngine = speechEngineBox as? AppleSpeechEngine {
             let localeId = preferredLanguage.appleLocaleIdentifier
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {
-                    try await self.appleSpeechEngine.start(
+                    try await speechEngine.start(
                         localeIdentifier: localeId,
                         onPartial: { [weak self] idx, t, text in
                             Task { @MainActor in
@@ -834,10 +886,11 @@ final class AppState: ObservableObject {
         isRecording = false
         isFinishing = true
         audioLevel = 0
-        if hadAppleSpeech {
+        panelController?.updatePassthru(effectivePassthru)
+        if hadAppleSpeech, #available(macOS 26.0, *), let speechEngine = self.appleSpeechEngineBox as? AppleSpeechEngine {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.appleSpeechEngine.stop()
+                await speechEngine.stop()
                 guard self.sessionID == id else { return }
                 self.backend.sendJSON(["cmd": "stop", "session_id": id])
             }
@@ -863,6 +916,7 @@ final class AppState: ObservableObject {
         isRecording = false
         isFinishing = false
         audioLevel = 0
+        panelController?.updatePassthru(effectivePassthru)
         activePartial = nil
         sessionID = nil
         pendingTranslations = 0
@@ -871,17 +925,48 @@ final class AppState: ObservableObject {
         if quitPending {
             quitPending = false
             NSApp.reply(toApplicationShouldTerminate: saved)
+        } else if overlayVisible {
+            scheduleOverlayAutoHide()
         }
     }
 
     func showOverlayPreview() {
+        cancelOverlayAutoHide()
         overlayVisible = true
-        panelController?.show()
+        panelController?.show(activateIfInteractive: true)
     }
 
     func hideOverlay() {
+        cancelOverlayAutoHide()
         overlayVisible = false
         panelController?.hide()
+    }
+
+    func noteOverlayActivity() {
+        guard overlayAutoHideTask != nil else { return }
+        scheduleOverlayAutoHide()
+    }
+
+    private func scheduleOverlayAutoHide() {
+        overlayAutoHideTask?.cancel()
+        let delay = overlayAutoHideDelaySeconds
+        overlayAutoHideTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, !self.isRecording, !self.isFinishing, self.overlayVisible else {
+                self?.overlayAutoHideTask = nil
+                return
+            }
+            if self.panelController?.isUserInteracting == true {
+                self.scheduleOverlayAutoHide()
+                return
+            }
+            self.hideOverlay()
+        }
+    }
+
+    private func cancelOverlayAutoHide() {
+        overlayAutoHideTask?.cancel()
+        overlayAutoHideTask = nil
     }
 
     func openManagerWindow() {
@@ -1058,7 +1143,9 @@ final class AppState: ObservableObject {
     }
 
     func shutdown() {
+        cancelOverlayAutoHide()
         audioTap.stop()
+        appleTranslator.shutdown()
         hotkeyManager.unregisterAll()
         backend.stop()
     }
@@ -1170,7 +1257,9 @@ final class AppState: ObservableObject {
                 refineReady = ready
             }
             if let eng = payload["engine"] as? String, !eng.isEmpty {
-                config.asr.engine = eng
+                config.asr.engine = (!Self.supportsAppleSpeech && eng == ASREngine.appleSpeech.rawValue)
+                    ? ASREngine.mlxWhisper.rawValue
+                    : eng
             }
 
         case "partial":

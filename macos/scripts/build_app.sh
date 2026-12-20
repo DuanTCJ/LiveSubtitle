@@ -15,9 +15,11 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
 CERT_NAME="${CERT_NAME:-LiveSubtitle Local Dev}"
 
-echo "[build_app] Building SwiftPM release binary..."
+SDK_VERSION="$(xcrun --show-sdk-version 2>/dev/null || echo 26.0)"
+echo "[build_app] Building SwiftPM release binary (minos 15.0, sdk $SDK_VERSION)..."
 cd "$APP_PKG_DIR"
-swift build -c release
+swift build -c release \
+  -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION"
 
 BIN_PATH="$(swift build -c release --show-bin-path)/LiveSubtitleApp"
 if [[ ! -x "$BIN_PATH" ]]; then
@@ -32,7 +34,7 @@ cp "$BIN_PATH" "$MACOS_BIN_DIR/LiveSubtitleApp"
 cp "$APP_PKG_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
 cp "$MACOS_DIR/config.default.json" "$RESOURCES_DIR/config.default.json"
 
-# Compile macOS 26+ Icon Composer bundle (Light + Dark + Tinted) into Assets.car + AppIcon.icns
+# Compile AppIcon.icon (macOS 26+ Light/Dark/Tinted in Assets.car + AppIcon.icns fallback for macOS 15+)
 ICON_BUNDLE="$APP_PKG_DIR/Resources/AppIcon.icon"
 ASSETS_CATALOG="$APP_PKG_DIR/Resources/Assets.xcassets"
 ACTOOL_BIN="$(xcrun --find actool 2>/dev/null || true)"
@@ -40,11 +42,11 @@ if [[ -z "$ACTOOL_BIN" && -x "/Applications/Xcode.app/Contents/Developer/usr/bin
   ACTOOL_BIN="/Applications/Xcode.app/Contents/Developer/usr/bin/actool"
 fi
 if [[ -d "$ICON_BUNDLE" && -n "$ACTOOL_BIN" ]]; then
-  echo "[build_app] Compiling AppIcon.icon (macOS Light + Dark + Tinted)..."
+  echo "[build_app] Compiling AppIcon.icon (macOS 15+ icns + macOS 26+ Light/Dark/Tinted)..."
   "$ACTOOL_BIN" "$ICON_BUNDLE" \
     --compile "$RESOURCES_DIR" \
     --platform macosx \
-    --minimum-deployment-target 26.0 \
+    --minimum-deployment-target 15.0 \
     --app-icon AppIcon \
     --enable-on-demand-resources NO \
     --output-partial-info-plist "$STAGE/assetcatalog_generated_info.plist" >/dev/null
@@ -54,8 +56,9 @@ elif [[ -d "$ASSETS_CATALOG" && -n "$ACTOOL_BIN" ]]; then
   "$ACTOOL_BIN" "$ASSETS_CATALOG" \
     --compile "$RESOURCES_DIR" \
     --platform macosx \
-    --minimum-deployment-target 26.0 \
+    --minimum-deployment-target 15.0 \
     --app-icon AppIcon \
+    --enable-on-demand-resources NO \
     --output-partial-info-plist "$STAGE/assetcatalog_generated_info.plist" >/dev/null
   rm -f "$STAGE/assetcatalog_generated_info.plist"
 else
@@ -78,9 +81,12 @@ for arg in "$@"; do
   fi
 done
 
-# By default, keep LiveSubtitle.app lightweight (~2 MB) and use the external
-# macos/backend/.venv Python environment. Pass --bundle-python to embed a
-# standalone relocatable Python runtime inside the .app bundle.
+# By default, keep LiveSubtitle.app lightweight (~2 MB) and use the host
+# machine's system Python 3.12 (so each macOS 15/26+ machine installs its own
+# matching mlx/mlx-metal wheel via setup_python.sh).
+# Pass --bundle-python to embed a standalone relocatable Python runtime inside
+# the .app bundle (note: for macOS 15 distribution, build on macOS 15 or fetch
+# macosx_15_0_arm64 mlx/mlx-metal wheels).
 if [[ "$BUNDLE_PYTHON" == "1" ]]; then
   BACKEND="$MACOS_DIR/backend"
   BUNDLED="$RESOURCES_DIR/backend"
