@@ -160,6 +160,14 @@ struct MenuBarPopoverView: View {
                     set: { appState.loggingEnabled = $0 }
                 )
             )
+
+            toggleRow(
+                title: "在 Dock 中保留图标",
+                isOn: Binding(
+                    get: { appState.showDockIcon },
+                    set: { appState.showDockIcon = $0 }
+                )
+            )
         }
         .padding(14)
         .liquidGlassCard(cornerRadius: 16)

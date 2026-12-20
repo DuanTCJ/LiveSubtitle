@@ -133,10 +133,9 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        NSApp.setActivationPolicy(.accessory)
-
         let state = AppState()
         self.appState = state
+        state.applyActivationPolicy()
         let bar = StatusBarController(appState: state)
         self.statusBar = bar
 
@@ -172,6 +171,13 @@ final class LiveSubtitleAppDelegate: NSObject, NSApplicationDelegate {
                 appState.openManagerWindow()
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            appState?.openManagerWindow()
+        }
+        return true
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

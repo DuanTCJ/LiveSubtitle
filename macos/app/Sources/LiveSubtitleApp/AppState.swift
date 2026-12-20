@@ -202,6 +202,7 @@ struct AppConfig: Codable {
     struct Appearance: Codable {
         var mode: String = "caption"
         var passthru: Bool = true
+        var show_dock_icon: Bool? = true
         var bilingual_layout: String? = "translation_top"
         var caption: CaptionAppearance = CaptionAppearance()
         var long: LongAppearance = LongAppearance()
@@ -599,6 +600,22 @@ final class AppState: ObservableObject {
 
     var overlayInteractive: Bool {
         !effectivePassthru
+    }
+
+    var showDockIcon: Bool {
+        get { config.appearance.show_dock_icon ?? true }
+        set {
+            config.appearance.show_dock_icon = newValue
+            saveConfig()
+            applyActivationPolicy()
+        }
+    }
+
+    func applyActivationPolicy() {
+        let policy: NSApplication.ActivationPolicy = showDockIcon ? .regular : .accessory
+        if NSApp.activationPolicy() != policy {
+            NSApp.setActivationPolicy(policy)
+        }
     }
 
     var passthru: Bool {

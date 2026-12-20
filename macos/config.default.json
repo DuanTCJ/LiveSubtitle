@@ -10,6 +10,7 @@
   "appearance": {
     "mode": "caption",
     "passthru": true,
+    "show_dock_icon": true,
     "bilingual_layout": "translation_top",
     "caption": {
       "width_pct": 0.42,
