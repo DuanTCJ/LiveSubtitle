@@ -361,10 +361,6 @@ final class AppState: ObservableObject {
             if parent.path == probe.path { break }
             probe = parent
         }
-        let fallback = URL(fileURLWithPath: "/Users/craigl/AgentsWorkspace/LiveSubtitle/macos")
-        if fm.fileExists(atPath: fallback.appendingPathComponent("scripts/setup_python.sh").path) {
-            return fallback
-        }
         return nil
     }
 

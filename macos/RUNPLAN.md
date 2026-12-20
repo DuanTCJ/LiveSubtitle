@@ -29,7 +29,7 @@
 
 ## 总体目录结构规划
 
-所有 macOS 代码放在 `/Users/craigl/AgentsWorkspace/LiveSubtitle/macos/` 下，不改动原有 `实时字幕/` 目录：
+所有 macOS 代码放在 `macos/` 下，不改动原有 `实时字幕/` 目录：
 
 ```text
 macos/
