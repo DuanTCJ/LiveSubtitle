@@ -69,21 +69,22 @@ jobs:
           otool -l "$BIN" | grep -A 4 LC_BUILD_VERSION
           codesign --verify --verbose=2 macos/build/LiveSubtitle.app
 
-      - name: Package zip and SHA-256 checksum
+      - name: Package DMG (drag-to-Applications installer) and SHA-256 checksum
         run: |
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent macos/build/LiveSubtitle.app dist/LiveSubtitle-macOS-arm64.zip
-          (cd dist && shasum -a 256 LiveSubtitle-macOS-arm64.zip > LiveSubtitle-macOS-arm64.zip.sha256.txt)
+          chmod +x macos/scripts/build_dmg.sh
+          ./macos/scripts/build_dmg.sh macos/build/LiveSubtitle.app dist/LiveSubtitle-macOS-arm64.dmg
+          (cd dist && shasum -a 256 LiveSubtitle-macOS-arm64.dmg > LiveSubtitle-macOS-arm64.dmg.sha256.txt)
           ls -lh dist/
-          cat dist/LiveSubtitle-macOS-arm64.zip.sha256.txt
+          cat dist/LiveSubtitle-macOS-arm64.dmg.sha256.txt
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: LiveSubtitle-macOS-arm64
           path: |
-            dist/LiveSubtitle-macOS-arm64.zip
-            dist/LiveSubtitle-macOS-arm64.zip.sha256.txt
+            dist/LiveSubtitle-macOS-arm64.dmg
+            dist/LiveSubtitle-macOS-arm64.dmg.sha256.txt
           retention-days: 14
 
       - name: Upload to GitHub Release
@@ -98,16 +99,16 @@ jobs:
           fi
           echo "Target release tag: $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Appending macOS arm64 artifacts to existing release $TAG..."
+            echo "Appending macOS arm64 DMG artifacts to existing release $TAG..."
             gh release upload "$TAG" \
-              dist/LiveSubtitle-macOS-arm64.zip \
-              dist/LiveSubtitle-macOS-arm64.zip.sha256.txt \
+              dist/LiveSubtitle-macOS-arm64.dmg \
+              dist/LiveSubtitle-macOS-arm64.dmg.sha256.txt \
               --clobber
           else
-            echo "Creating release $TAG with macOS arm64 artifacts..."
+            echo "Creating release $TAG with macOS arm64 DMG artifacts..."
             gh release create "$TAG" \
-              dist/LiveSubtitle-macOS-arm64.zip \
-              dist/LiveSubtitle-macOS-arm64.zip.sha256.txt \
+              dist/LiveSubtitle-macOS-arm64.dmg \
+              dist/LiveSubtitle-macOS-arm64.dmg.sha256.txt \
               --title "$TAG" \
               --generate-notes
           fi
